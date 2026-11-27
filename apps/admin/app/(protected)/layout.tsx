@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
-import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, getTestingMode } from '@natural-intelligence/db'
 import SidebarNav from '@/app/components/SidebarNav'
+import { TestingModeBanner } from '@/app/components/TestingModeBanner'
 
 // This layout wraps all protected routes (dashboard, practitioners, etc.)
 // It is NOT applied to /login — that route sits outside this group.
@@ -29,10 +30,16 @@ export default async function ProtectedLayout({
 
   if (profile?.role !== 'admin') redirect('https://natural-intelligence.uk')
 
+  // Read on every protected render, from the authoritative row. Not cached,
+  // not stored client-side: the banner must never be able to disagree with the
+  // switch that actually grants authority.
+  const testingMode = await getTestingMode(adminClient)
+
   return (
     <div className="flex min-h-screen bg-surface-base">
       <SidebarNav />
       <main className="flex-1 overflow-auto bg-surface-base">
+        <TestingModeBanner state={testingMode} />
         {children}
       </main>
     </div>

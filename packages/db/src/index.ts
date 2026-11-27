@@ -11,6 +11,27 @@ export * from './intake'
 // Clinical Reasoning Trace (Sprint 17)
 export * from './crt'
 
+// Admin Cockpit read layer (WP3). Server-side only in practice: it runs as the
+// service role, behind the admin (protected) layout.
+export {
+  COCKPIT_ROLES, TEAM_SLOTS, AUTHORITY_LABEL, AUTHORITY_IS_CURRENT,
+  TESTING_MODE_UNKNOWN_REASON,
+  getTestingMode, authorityActionsBlocked,
+  getActualEligibility, getEffectiveEligibility,
+  getOverrideScope, classifyAuthority,
+  listPeople, filterPeople, searchPeople,
+  getRoleEligibility, getPerson, listCases,
+  getAuditTrail, COCKPIT_AUDIT_ACTIONS, TEST_CAST,
+  getCaseTeam, explainAssignmentError,
+} from './cockpit/adminCockpit'
+export type {
+  TestingModeState, TestingModeStatus, CockpitRole, TeamSlot,
+  EligibilityVerdict, EffectiveVerdict, OverrideScope, AuthorityState,
+  PersonRow, PeopleFilter, CaseTeamMember, CaseTeamView,
+  EligibilityEvidence, RoleEligibility, PractitionerRecord,
+  PersonCaseRole, PersonDetail, CaseSummary, AuditRow, TestCastMember,
+} from './cockpit/adminCockpit'
+
 // ── Sprint 3 safety floor ─────────────────────────────────────────────────────
 export * from './consent'
 export * from './rights'

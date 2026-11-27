@@ -59,3 +59,26 @@ export type {
   ActiveCaseRoleResolver, LeadEligibilityResolver,
   SignOffClient, SignOffWriteClient,
 } from './caseTakingSignOff'
+
+// ─── Admin Cockpit (WP3) ─────────────────────────────────────────────────────
+// Read layer for People, Person detail, the Case team panel and the master
+// testing switch. It shapes what the database decides and decides nothing
+// itself — every eligibility verdict comes from 0064/0071/0072.
+export {
+  COCKPIT_ROLES, TEAM_SLOTS, AUTHORITY_LABEL, AUTHORITY_IS_CURRENT,
+  TESTING_MODE_UNKNOWN_REASON,
+  getTestingMode, authorityActionsBlocked,
+  getActualEligibility, getEffectiveEligibility,
+  getOverrideScope, classifyAuthority,
+  listPeople, filterPeople, searchPeople,
+  getRoleEligibility, getPerson, listCases,
+  getAuditTrail, COCKPIT_AUDIT_ACTIONS, TEST_CAST,
+  getCaseTeam, explainAssignmentError,
+} from './adminCockpit'
+export type {
+  TestingModeState, TestingModeStatus, CockpitRole, TeamSlot,
+  EligibilityVerdict, EffectiveVerdict, OverrideScope, AuthorityState,
+  PersonRow, PeopleFilter, CaseTeamMember, CaseTeamView,
+  EligibilityEvidence, RoleEligibility, PractitionerRecord,
+  PersonCaseRole, PersonDetail, CaseSummary, AuditRow, TestCastMember,
+} from './adminCockpit'

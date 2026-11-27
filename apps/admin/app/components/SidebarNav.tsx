@@ -6,6 +6,15 @@ import { usePathname } from 'next/navigation'
 import { copy } from '@/lib/copy'
 import { adminLogout } from '@/app/actions/auth'
 
+// The Admin Cockpit is its own group. Keeping it visually separate matters:
+// People, Cases and Testing mode act on professional authority, and they
+// should not read as three more entries in a list of content pages.
+const cockpitLinks = [
+  { href: '/people',       label: copy.nav.people },
+  { href: '/cases',        label: copy.nav.cases },
+  { href: '/testing-mode', label: copy.nav.testingMode },
+]
+
 const navLinks = [
   { href: '/dashboard',     label: copy.nav.dashboard },
   { href: '/applications',  label: copy.nav.applications },
@@ -58,6 +67,15 @@ export default function SidebarNav() {
         {navLinks.map(({ href, label }) => (
           <NavLink key={href} href={href} label={label} />
         ))}
+
+        <div className="pt-4 mt-4 border-t border-sidebar-border">
+          <p className="px-3 pb-1.5 text-[10px] font-semibold tracking-[0.14em] uppercase text-sidebar-textMuted">
+            {copy.nav.cockpit}
+          </p>
+          {cockpitLinks.map(({ href, label }) => (
+            <NavLink key={href} href={href} label={label} />
+          ))}
+        </div>
 
         {isDev && (
           <div className="pt-4 mt-4 border-t border-sidebar-border">

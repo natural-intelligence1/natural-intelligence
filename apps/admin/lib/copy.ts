@@ -22,6 +22,12 @@ export const copy = {
     routeMap:     'Route Map',
     dev:          'Dev tools',
     logout:       'Log out',
+    // Admin Cockpit (WP3). Grouped under its own heading in the sidebar so it
+    // reads as one surface rather than three unrelated pages.
+    cockpit:      'Admin Cockpit',
+    people:       'People',
+    cases:        'Cases',
+    testingMode:  'Testing mode',
   },
 
   login: {

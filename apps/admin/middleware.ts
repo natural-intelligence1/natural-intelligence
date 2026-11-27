@@ -1,9 +1,34 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { type NextRequest, NextResponse } from 'next/server'
+import { isDevOnlyEnvironment } from '@natural-intelligence/db/environment'
 
 const PUBLIC_ROUTES = ['/login', '/auth/callback']
 
+/** The one development-only route that renders without a session. It exists so
+ *  the Cockpit's components can be photographed in states that are otherwise
+ *  unphotographable — testing mode ON, and a failed switch read. */
+const DEV_VISUAL_PREVIEW = '/dev/cockpit-visual'
+
 export async function middleware(request: NextRequest) {
+  // ── Development-only exemption ────────────────────────────────────────────
+  //
+  // THIS IS NOT A PRODUCTION AUTHENTICATION BYPASS, and it is worth being
+  // precise about why, because it is the kind of line that deserves scrutiny.
+  //
+  //   · isDevOnlyEnvironment() fails closed: it refuses when VERCEL_ENV is
+  //     'production', refuses when NODE_ENV is 'production' (which Vercel sets
+  //     for PREVIEW builds too), and refuses an absent or unrecognised value.
+  //     So in every deployed environment this branch is unreachable.
+  //   · The page behind it independently returns notFound() under the same
+  //     guard, and imports no database client at all — every value it renders
+  //     is a literal in its own source.
+  //
+  // Two independent gates, both fail-closed, on a page with no data access.
+  // Removing either one would still leave nothing to disclose.
+  if (request.nextUrl.pathname === DEV_VISUAL_PREVIEW && isDevOnlyEnvironment()) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
