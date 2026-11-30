@@ -61,8 +61,8 @@
 -- that cost is immaterial, and correctness of a clinical signature is not a
 -- throughput trade worth making.
 
-begin;
-
+-- No explicit BEGIN/COMMIT: 0071 and 0072 carry none either, because the
+-- migration runner supplies the transaction. Nesting one here would fail.
 -- ── 1. Ending a case-team role (fixes B and E) ──────────────────────────────
 --
 -- Only ONE line moves: the lock acquisition is hoisted above the early return
@@ -227,4 +227,3 @@ create trigger trg_scope_authority_lock
   for each row
   execute function public.lock_authority_on_change();
 
-commit;
