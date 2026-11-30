@@ -23,6 +23,44 @@ import {
 import { isDevOnlyEnvironment } from '@natural-intelligence/db/environment'
 import { castAliasesConfirmed } from '@/lib/runtimeEnv'
 
+/**
+ * The database operations return a named refusal rather than raising, so the
+ * interface can say what happened instead of showing a stack trace. Each one
+ * is translated for a human; an unrecognised code is passed through rather
+ * than swallowed.
+ */
+function explainSwitchRefusal(code: string): string {
+  switch (code) {
+    case 'no_authenticated_actor':
+      return 'Refused: this operation derives the acting administrator from the signed-in '
+        + 'session, and there is none. A service-role caller cannot change the switch.'
+    case 'not_an_administrator':
+      return 'Refused: only an administrator may change the switch.'
+    case 'activation_hold':
+      return 'Refused: the activation hold is still in place. The hold lives in the '
+        + 'database, not in this interface, and can only be lifted by an authorised '
+        + 'migration — turning the switch OFF is never held.'
+    case 'testing_mode_off':
+      return 'Refused: testing mode is off, so there is no authority for a cast to hold.'
+    case 'case_not_found':
+      return 'Refused: that case does not exist.'
+    case 'case_not_designated_test':
+      return 'Refused: that case is not designated test data. A cast is never loaded onto '
+        + 'a live case.'
+    default:
+      return `Refused: ${code}`
+  }
+}
+
+/** A missing operation means the migration that creates it is not applied. */
+function explainSwitchError(message: string): string {
+  if (/could not find the function|does not exist/i.test(message)) {
+    return 'The database operation this control depends on is not present. Migration 0075 '
+      + 'creates it and has not been applied.'
+  }
+  return explainAssignmentError(message)
+}
+
 export interface ActionResult {
   readonly ok: boolean
   readonly message: string
@@ -192,35 +230,33 @@ export async function setTestingMode(formData: FormData): Promise<ActionResult> 
 
   const desired = String(formData.get('enabled') ?? '') === 'true'
 
-  // SERVICE ROLE, DELIBERATELY. testing_mode carries a SELECT policy for
-  // admins and no write policy at all, so an authenticated admin cannot
-  // update it. Attribution does not suffer: enforce_testing_mode_attribution()
-  // REFUSES a change that does not name changed_by, and
-  // audit_testing_mode_change() records changed_by rather than auth.uid() —
-  // so this path is correctly attributed without a uid. Widening RLS here
-  // would need its own authorised migration and is not needed.
-  const admin = who.service
-
+  // Belt-and-braces only. The real hold is testing_mode.activation_allowed,
+  // which set_testing_mode() checks and which no application path can lift.
   if (desired && !isDevOnlyEnvironment()) {
     return {
       ok: false,
-      message: 'Enabling testing mode is not available in Production. The switch exists and '
-        + 'is enforced by the database, but this interface will not turn it on here. '
+      message: 'Enabling testing mode is not available in Production. The database also '
+        + 'holds it independently, so this refusal is the lesser of the two. '
         + 'Turning it OFF remains available.',
     }
   }
 
-  // changed_by is mandatory: enforce_testing_mode_attribution() refuses a
-  // change that does not name the administrator making it.
-  const { error } = await admin
-    .from('testing_mode')
-    .update({ enabled: desired, changed_by: who.userId })
-    .eq('id', true)
+  // THE ONLY PATH. set_testing_mode() derives the actor from auth.uid(), so
+  // it is called as the ADMINISTRATOR, never the service role — the service
+  // role has no uid, and the trigger now refuses it outright. There is no
+  // parameter for the actor, which is what makes attribution unforgeable.
+  const { data, error } = await who.acting.rpc('set_testing_mode' as never, {
+    p_enabled: desired,
+  } as never)
 
-  if (error) return { ok: false, message: explainAssignmentError(error.message) }
+  if (error) return { ok: false, message: explainSwitchError(error.message) }
 
-  // No audit write here. trg_testing_mode_audit already records the change,
-  // with both the before and after values, and it cannot be bypassed.
+  const row = (Array.isArray(data) ? data[0] : data) as
+    { enabled?: boolean; refusal?: string | null } | null
+  if (row?.refusal) return { ok: false, refused: true, message: explainSwitchRefusal(row.refusal) }
+
+  // No audit write here. trg_testing_mode_audit records the change inside the
+  // same transaction, from changed_by, which the operation set itself.
   revalidatePath('/testing-mode')
   revalidatePath('/people')
   return {
@@ -236,16 +272,22 @@ export async function setNewCaseDefault(formData: FormData): Promise<ActionResul
   if (!who.ok) return { ok: false, message: who.message }
 
   const desired = String(formData.get('defaultTest') ?? '') === 'true'
-  // Service role for the same reason as setTestingMode, and attributed the
-  // same way, through changed_by.
-  const admin = who.service
 
-  const { error } = await admin
-    .from('testing_mode')
-    .update({ new_cases_default_test: desired, changed_by: who.userId })
-    .eq('id', true)
+  // The same operation. It needs the current switch state, because enabling
+  // and the new-case default are one row and one attributed change.
+  const current = await getTestingMode(who.service)
+  if (current.status === 'unknown') {
+    return { ok: false, message: 'Withheld: the testing-mode switch could not be read.' }
+  }
 
-  if (error) return { ok: false, message: explainAssignmentError(error.message) }
+  const { data, error } = await who.acting.rpc('set_testing_mode' as never, {
+    p_enabled: current.enabled,
+    p_new_cases_default_test: desired,
+  } as never)
+
+  if (error) return { ok: false, message: explainSwitchError(error.message) }
+  const row = (Array.isArray(data) ? data[0] : data) as { refusal?: string | null } | null
+  if (row?.refusal) return { ok: false, refused: true, message: explainSwitchRefusal(row.refusal) }
 
   revalidatePath('/testing-mode')
   return {
@@ -257,20 +299,39 @@ export async function setNewCaseDefault(formData: FormData): Promise<ActionResul
 }
 
 // ─── The test cast ───────────────────────────────────────────────────────────
+//
+// ATOMIC, BECAUSE THE CLIENT CANNOT BE.
+//
+// This used to be a TypeScript loop issuing one write per member. A failure
+// halfway left some identities designated, some practitioner rows created and
+// some roles assigned, with no single record of what had actually happened.
+// The Supabase client has no transaction, so all-or-nothing is not achievable
+// from here — it has to be one database call.
+//
+// load_test_cast() is that call. It introduces no new testing authority:
+// every write inside it still faces enforce_case_team_role_rules(),
+// enforce_practitioner_assignable() and guard_profile_test_designation(), and
+// any refusal aborts the whole thing.
+//
+// Creating auth accounts is not SQL and stays here. That part is idempotent
+// rather than atomic — an account that already exists is reused — so a
+// half-finished run leaves accounts but never a half-assembled team.
+
+/** The one case a cast is loaded onto. Designated test data, or refused. */
+async function soleTestCaseId(service: ReturnType<typeof createAdminClient>) {
+  const { data } = await service
+    .from('client_cases').select('id').eq('is_test_data', true)
+    .order('created_at', { ascending: true }).limit(1)
+  return data?.[0]?.id ?? null
+}
 
 export async function loadTestCast(): Promise<ActionResult> {
   const who = await requireAdmin()
   if (!who.ok) return { ok: false, message: who.message }
 
   if (!isDevOnlyEnvironment()) {
-    return {
-      ok: false,
-      message: 'The test cast is not loaded in Production from this interface.',
-    }
+    return { ok: false, message: 'The test cast is not loaded in Production from this interface.' }
   }
-  // Until the four controlled aliases are confirmed as configured and
-  // reachable, loading would create identities nobody can sign in as — and
-  // removing them afterwards is not something this interface should be doing.
   if (!castAliasesConfirmed()) {
     return {
       ok: false,
@@ -279,150 +340,107 @@ export async function loadTestCast(): Promise<ActionResult> {
     }
   }
 
-  // SERVICE ROLE, and only where it is unavoidable: creating auth accounts is
-  // a service-role operation, and `practitioners` carries a service_role-only
-  // policy. The one mutation an administrator IS permitted to make — the
-  // profile test designation — is made as them, below.
-  const admin = who.service
-  const testing = await getTestingMode(admin)
-  if (testing.status !== 'on') {
-    return {
-      ok: false,
-      message: testing.status === 'unknown'
-        ? 'Withheld: the testing-mode switch could not be read.'
-        : 'Turn testing mode on first. Without it the cast would be created with no authority '
-          + 'to do anything, which is a misleading half-state.',
-    }
+  // SERVICE ROLE for account creation only: auth.admin is a service-role API
+  // and there is no authenticated equivalent.
+  const service = who.service
+
+  const caseId = await soleTestCaseId(service)
+  if (!caseId) {
+    return { ok: false, message: 'No designated test case exists to load a cast onto.' }
   }
 
-  const created: string[] = []
+  const members: {
+    user_id: string; display_name: string; team_role: string; supervisor_id?: string
+  }[] = []
   const failed: string[] = []
 
   for (const member of TEST_CAST) {
-    // Create the account. The password is generated, never logged, never
-    // returned, and never written to the repository: these identities are
-    // reached by password reset on their own alias.
-    const { data: made, error: authError } = await admin.auth.admin.createUser({
+    // Idempotent: reuse the account if it is already there. The password is
+    // generated, never logged, never returned and never written down — these
+    // identities are reached by password reset on their own alias.
+    const { data: made, error: authError } = await service.auth.admin.createUser({
       email: member.email,
       email_confirm: true,
       password: crypto.randomUUID() + crypto.randomUUID(),
       user_metadata: { display_name: member.displayName, ni_test_cast_slot: member.slot },
     })
 
-    if (authError || !made.user) {
+    let userId = made?.user?.id ?? null
+    if (!userId && authError) {
+      const { data: existing } = await service
+        .from('profiles').select('id').eq('full_name', member.displayName).maybeSingle()
+      userId = existing?.id ?? null
+    }
+    if (!userId) {
       failed.push(`${member.slot}: ${authError?.message ?? 'account not created'}`)
       continue
     }
 
-    const userId = made.user.id
-
-    // Designate the identity as test data. This is what makes the override
-    // reachable at all, and it is a fact about the account, not a credential.
-    //
-    // AS THE ADMIN, not the service role. guard_profile_test_designation()
-    // enforces its administrator check ONLY when auth.uid() is non-null, and
-    // audits the change with that uid. Through the service role the check is
-    // skipped and the audit row names nobody.
-    const { error: desigError } = await who.acting.from('profiles')
-      .update({ full_name: member.displayName, is_test_data: true })
-      .eq('id', userId)
-    if (desigError) {
-      failed.push(`${member.slot}: designation refused - ${desigError.message}`)
-      continue
-    }
-
-    // The practitioner record carries NO fabricated professional evidence:
-    // no category, no registration, no DBS, no indemnity, no scope approval.
-    // Every resulting gap is inside the published override scope, so testing
-    // mode can set it aside honestly and the screens read "Not established".
-    // SERVICE ROLE: practitioners carries a service_role-only policy, so an
-    // admin cannot insert here. No attribution is lost - this is a creation,
-    // and the cast load is audited as a whole below.
-    const { error: pracError } = await admin.from('practitioners').insert({
-      id: userId,
+    members.push({
+      user_id: userId,
       display_name: member.displayName,
-      status: 'active',
-      is_active: true,
-      is_test_data: true,
+      team_role: member.role,
     })
-
-    if (pracError) { failed.push(`${member.slot}: ${pracError.message}`); continue }
-    created.push(member.slot)
   }
 
-  await admin.rpc('record_admin_audit' as never, {
-    p_actor: who.userId,
-    p_actor_role: 'admin',
-    p_action: 'cockpit.test_cast.loaded',
-    p_resource_type: 'practitioners',
-    p_resource_id: null,
-    p_metadata: { outcome: failed.length ? 'partial' : 'applied', created, failed },
+  if (failed.length > 0) {
+    return {
+      ok: false,
+      message: `No assignment was attempted. Account provisioning failed for: ${failed.join('; ')}. `
+        + 'Nothing was designated or assigned, because the team is assembled in one '
+        + 'all-or-nothing database operation and it was never reached.',
+    }
+  }
+
+  // ALL OR NOTHING. One call, one transaction, as the administrator.
+  const { data, error } = await who.acting.rpc('load_test_cast' as never, {
+    p_case_id: caseId, p_members: members,
   } as never)
+
+  if (error) return { ok: false, refused: true, message: explainSwitchError(error.message) }
+
+  const row = (Array.isArray(data) ? data[0] : data) as
+    { loaded?: number; skipped?: number; refusal?: string | null } | null
+  if (row?.refusal) return { ok: false, refused: true, message: explainSwitchRefusal(row.refusal) }
 
   revalidatePath('/people')
   revalidatePath('/testing-mode')
+  revalidatePath(`/cases/${caseId}`)
   return {
-    ok: failed.length === 0,
-    message: failed.length === 0
-      ? `Test cast loaded: ${created.join(', ')}. No professional evidence was fabricated — every category reads "Not established".`
-      : `Loaded ${created.length} of ${TEST_CAST.length}. Problems: ${failed.join('; ')}`,
+    ok: true,
+    message: `Test cast loaded: ${row?.loaded ?? 0} assigned, ${row?.skipped ?? 0} already in place. `
+      + 'No professional evidence was fabricated — every category reads "Not established".',
   }
 }
 
 /**
  * Clear the test cast.
  *
- * ENDS ROLES, NEVER DELETES HISTORY.
+ * ENDS ROLES AND CARE LINKS, NEVER DELETES.
  *
- * The identities and their past assignments stay. Clearing means "these test
- * practitioners no longer hold any active role", not "this never happened" —
- * assignment history is the record of who was responsible when, and a tidy-up
- * button must not be able to erase it.
+ * Available with testing mode OFF, deliberately: withdrawing authority must
+ * never depend on the thing being withdrawn. Only designated test
+ * practitioners are touched, so an unrelated assignment is never disturbed.
  */
 export async function clearTestCast(): Promise<ActionResult> {
   const who = await requireAdmin()
   if (!who.ok) return { ok: false, message: who.message }
 
-  // SERVICE ROLE for the read only: `practitioners` carries a
-  // service_role-only policy, so listing the test identities needs it. The
-  // mutation below is made as the administrator.
-  const admin = who.service
-
-  const { data: testPeople } = await admin
-    .from('practitioners').select('id').eq('is_test_data', true)
-  const ids = (testPeople ?? []).map((p) => p.id)
-  if (ids.length === 0) return { ok: true, message: 'No test practitioners to clear.' }
-
-  // AS THE ADMIN. Each ended row is audited by the database trigger with the
-  // acting administrator's uid, in the same transaction — so clearing a cast
-  // leaves a properly attributed trail rather than a batch of anonymous ends.
-  const { data: ended, error } = await who.acting
-    .from('case_team_roles')
-    .update({ ended_at: new Date().toISOString(), end_reason: 'test cast cleared' })
-    .in('practitioner_id', ids)
-    .is('ended_at', null)
-    .select('id, practitioner_id, case_id, team_role')
-
-  if (error) return { ok: false, message: explainAssignmentError(error.message) }
-
-  await admin.rpc('record_admin_audit' as never, {
-    p_actor: who.userId,
-    p_actor_role: 'admin',
-    p_action: 'cockpit.test_cast.cleared',
-    p_resource_type: 'case_team_roles',
-    p_resource_id: null,
-    p_metadata: {
-      outcome: 'applied',
-      roles_ended: (ended ?? []).length,
-      note: 'roles ended; identities and assignment history retained',
-    },
+  const { data, error } = await who.acting.rpc('clear_test_cast' as never, {
+    p_case_id: null,
   } as never)
+
+  if (error) return { ok: false, message: explainSwitchError(error.message) }
+
+  const row = (Array.isArray(data) ? data[0] : data) as
+    { roles_ended?: number; links_ended?: number; refusal?: string | null } | null
+  if (row?.refusal) return { ok: false, refused: true, message: explainSwitchRefusal(row.refusal) }
 
   revalidatePath('/people')
   revalidatePath('/testing-mode')
   return {
     ok: true,
-    message: `Ended ${(ended ?? []).length} active test role(s). The identities and the full `
-      + 'assignment history are kept.',
+    message: `Ended ${row?.roles_ended ?? 0} active test role(s) and ${row?.links_ended ?? 0} `
+      + 'care link(s). The identities and the full assignment history are kept.',
   }
 }

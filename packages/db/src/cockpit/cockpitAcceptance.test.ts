@@ -50,6 +50,12 @@ const read = (p: string) => readFileSync(p, 'utf8')
  *
  * The `(?<!:)` guard keeps `https://` out of the line-comment rule.
  */
+/** SQL with its -- comments removed. codeOnly() understands JavaScript
+ *  comments; a .sql file needs its own, or the prose explaining what a
+ *  migration deliberately does NOT do reads as if it does it. */
+const sqlOnly = (p: string) =>
+  read(p).split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n')
+
 const codeOnly = (p: string) =>
   read(p)
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -310,10 +316,14 @@ describe('§16.3 test cast operations', () => {
   })
 
   it('fabricates no professional evidence when it writes the practitioner row', () => {
-    const src = codeOnly(join(ADMIN_APP, 'app/actions/cockpit.ts'))
-    const start = src.indexOf("from('practitioners').insert(")
-    expect(start, 'the cast loader must insert a practitioner row').toBeGreaterThan(-1)
-    const insert = src.slice(start, src.indexOf('})', start))
+    // The loader moved from a TypeScript loop into load_test_cast(), because
+    // all-or-nothing is not achievable from a client with no transaction. The
+    // guard follows it: the practitioner insert is now SQL, and it must still
+    // set nothing professional.
+    const sql = sqlOnly(join(ROOT, 'supabase/migrations/0075_attribution_must_be_earned.sql'))
+    const start = sql.indexOf('insert into public.practitioners')
+    expect(start, 'load_test_cast must insert a practitioner row').toBeGreaterThan(-1)
+    const insert = sql.slice(start, sql.indexOf(';', start))
     for (const col of [
       'category', 'registration_body', 'registration_number', 'registration_status',
       'dbs_status', 'dbs_checked_at', 'insurance_provider', 'insurance_expiry',
@@ -321,6 +331,22 @@ describe('§16.3 test cast operations', () => {
       'credentials_verification_status', 'practitioner_tier', 'trust_level',
     ]) {
       expect(insert, `the cast loader must not set ${col}`).not.toContain(col)
+    }
+  })
+
+  it('loads the cast in ONE call, so a failure cannot leave it half-built', () => {
+    const src = codeOnly(join(ADMIN_APP, 'app/actions/cockpit.ts'))
+    // One RPC, not a loop of writes. The loop that remains provisions auth
+    // accounts, which is not SQL and is idempotent rather than atomic.
+    expect(src).toContain("rpc('load_test_cast'")
+    const start = src.indexOf('export async function loadTestCast')
+    const body = src.slice(start, src.indexOf('export async function clearTestCast'))
+    for (const forbidden of [
+      "from('case_team_roles')", "from('client_practitioner_links')",
+      "from('practitioners').insert", "from('profiles')\n      .update",
+    ]) {
+      expect(body, `assembly must happen in SQL, not via ${forbidden}`)
+        .not.toContain(forbidden)
     }
   })
 
@@ -333,11 +359,31 @@ describe('§16.3 test cast operations', () => {
   })
 
   it('clears the cast by ENDING roles, never deleting them', () => {
-    const src = codeOnly(join(ADMIN_APP, 'app/actions/cockpit.ts'))
-    const start = src.indexOf('export async function clearTestCast')
-    const body = src.slice(start)
-    expect(body).toContain('ended_at')
-    expect(body, 'clearing must never delete a role row').not.toMatch(/\.delete\(\)/)
+    // Also now SQL. clear_test_cast() must set ended_at and must contain no
+    // delete of a role or a care link anywhere.
+    const sql = sqlOnly(join(ROOT, 'supabase/migrations/0075_attribution_must_be_earned.sql'))
+    const start = sql.indexOf('function public.clear_test_cast')
+    expect(start, 'clear_test_cast must exist').toBeGreaterThan(-1)
+    const body = sql.slice(start)
+    expect(body).toContain('ended_at = now()')
+    expect(body, 'clearing must never delete a row')
+      .not.toMatch(/delete\s+from\s+public\.(case_team_roles|client_practitioner_links)/i)
+
+    // And it must stay usable with the switch off: withdrawing authority must
+    // not depend on the thing being withdrawn.
+    expect(body, 'clearing must not require testing mode to be on')
+      .not.toContain('testing_mode_off')
+  })
+
+  it('keeps the care-link policy to the operations it can justify', () => {
+    // FOR ALL would hand administrators a DELETE they must not have: a care
+    // link records who was responsible and when, so it is ended, never removed.
+    const sql = sqlOnly(join(ROOT, 'supabase/migrations/0074_admin_may_create_care_link.sql'))
+    expect(sql, '0074 must not grant FOR ALL').not.toMatch(/for\s+all/i)
+    for (const cmd of ['for select', 'for insert', 'for update']) {
+      expect(sql.toLowerCase(), `0074 should grant ${cmd}`).toContain(cmd)
+    }
+    expect(sql.toLowerCase(), '0074 must never grant delete').not.toContain('for delete')
   })
 
   it('withholds loading until the aliases are confirmed', () => {

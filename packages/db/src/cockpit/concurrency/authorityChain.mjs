@@ -36,200 +36,20 @@
 //
 // Loopback only, disposable database, synthetic fixtures. Production is never
 // touched.
-
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
-const HERE = dirname(fileURLToPath(import.meta.url))
-const MIGRATIONS = join(HERE, '../../../../../supabase/migrations')
-const SCAFFOLD = join(HERE, '../__fixtures__/effectiveAuthorityScaffold.sql')
+// The schema, the actors and the connection are shared with castAndSwitch.mjs
+// so that a pass in one harness means the same thing in the other.
+import {
+  MIGRATIONS, SCAFFOLD, PGHOST, PGPORT, PGUSER, PGDATABASE,
+  ADMIN, CLIENT, PT, OTHERP, OUTSIDER, CASE_T,
+  psql, as, strip, SHIM, PRODUCTION_RLS, FIXTURES,
+} from './chainSchema.mjs'
 
-const PGHOST = process.env.PGHOST ?? '127.0.0.1'
-const PGPORT = process.env.PGPORT ?? '55432'
-const PGUSER = process.env.PGUSER ?? 'postgres'
-const PGDATABASE = process.env.PGDATABASE ?? 'ni_chain'
 const WITH_0074 = process.env.NI_APPLY_0074 === '1'
 
-if (!['localhost', '127.0.0.1', '::1'].includes(PGHOST.toLowerCase())) {
-  console.error(`REFUSED: PGHOST is "${PGHOST}". Loopback only.`); process.exit(1)
-}
-if (PGDATABASE === 'postgres' || PGDATABASE === 'template1') {
-  console.error(`REFUSED: "${PGDATABASE}" is a maintenance database.`); process.exit(1)
-}
-
-const ADMIN   = '00000000-0000-4000-8000-00000000000a'
-const CLIENT  = '00000000-0000-4000-8000-00000000000c'
-const PT      = '00000000-0000-4000-8000-0000000000e2' // designated test practitioner
-const OTHERP  = '00000000-0000-4000-8000-0000000000e7' // unrelated practitioner
-const OUTSIDER= '00000000-0000-4000-8000-0000000000f1' // ordinary client
-const CASE_T  = '00000000-0000-4000-8000-0000000000c1'
-
-function psql(sql) {
-  return new Promise((resolve) => {
-    const p = spawn('psql', ['-X', '-q', '-A', '-t', '-F', '|', '-v', 'ON_ERROR_STOP=0',
-      '-h', PGHOST, '-p', PGPORT, '-U', PGUSER, '-d', PGDATABASE],
-      { stdio: ['pipe', 'pipe', 'pipe'] })
-    let out = '', err = ''
-    p.stdout.on('data', (d) => { out += d })
-    p.stderr.on('data', (d) => { err += d })
-    p.on('error', () => resolve({ rows: [], err: 'psql not found', failed: true }))
-    p.on('close', () => {
-      const failing = err.split('\n').filter((l) => /^(ERROR|FATAL|PANIC):/.test(l.trim()))
-        .join('; ').replace(/^ERROR:\s*/, '')
-      resolve({
-        rows: out.trim().split('\n').map((l) => l.trim()).filter(Boolean),
-        err: failing, failed: Boolean(failing),
-      })
-    })
-    p.stdin.end(sql)
-  })
-}
-
-/** Run a statement wearing a hat, under genuine RLS. */
-// set_config() as a SELECT emits a result row of its own, which would be
-// read as the answer to the statement under test. A DO block sets the claim
-// silently, so rows[0] is always the real result.
-const as = (who, sql) => {
-  const claim = who === 'service'
-    ? ['', 'service_role'] : [who, 'authenticated']
-  const hat = `set local role ${claim[1]};
-    do $hat$ begin
-      perform set_config('request.jwt.claim.sub', '${claim[0]}', true);
-      perform set_config('request.jwt.claim.role', '${claim[1]}', true);
-    end $hat$;`
-  return `begin; ${hat} ${sql} commit;`
-}
-
-const strip = (p) =>
-  readFileSync(p, 'utf8').split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n')
-
-// ─── Production RLS, copied verbatim from the live catalogue ────────────────
-
-const SHIM = `
-  -- The scaffold's auth.uid() reads test.auth_uid. Supabase sets
-  -- request.jwt.claim.sub, which is what this harness uses so that
-  -- setting the role to authenticated exercises RLS the way production does.
-  -- Accept either, so the scaffold's own helpers keep working too.
-  create or replace function auth.uid() returns uuid language sql stable as $au$
-    select coalesce(
-      nullif(current_setting('request.jwt.claim.sub', true), ''),
-      nullif(current_setting('test.auth_uid', true), ''))::uuid $au$;
-  create or replace function auth.role() returns text language sql stable as $ar$
-    select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''),
-                    'authenticated') $ar$;
-
-  alter table public.practitioners
-    add column if not exists registration_status             text,
-    add column if not exists credentials_verification_status text,
-    add column if not exists scope_status                    text,
-    add column if not exists indemnity_required              boolean,
-    add column if not exists insurance_expiry                date,
-    add column if not exists insurance_provider              text,
-    add column if not exists category                        text;
-
-  create table if not exists public.consent_records (
-    id uuid primary key default gen_random_uuid(),
-    profile_id uuid, consent_type text not null, consented boolean,
-    consented_at timestamptz default now(), withdrawn_at timestamptz,
-    context_practitioner_id uuid, created_at timestamptz not null default now());
-
-  create or replace function public.has_practitioner_access_consent(
-    p_member_id uuid, p_practitioner_id uuid)
-  returns boolean language sql stable security definer set search_path to 'public' as $hc$
-    select exists (select 1 from public.consent_records c
-      where c.profile_id = p_member_id and c.consent_type = 'practitioner_access'
-        and c.context_practitioner_id = p_practitioner_id
-        and c.consented is true and c.withdrawn_at is null) $hc$;
-`
-
-const PRODUCTION_RLS = `
-  create or replace function public.is_admin() returns boolean
-    language sql stable security definer as $ia$
-    select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') $ia$;
-
-  alter table public.profiles                  enable row level security;
-  alter table public.practitioners             enable row level security;
-  alter table public.client_cases              enable row level security;
-  alter table public.case_team_roles           enable row level security;
-  alter table public.client_practitioner_links enable row level security;
-  alter table public.consent_records           enable row level security;
-  alter table public.testing_mode              enable row level security;
-
-  create policy "Admin full access to profiles" on public.profiles
-    for all using (public.is_admin());
-  create policy "Users can update own profile" on public.profiles
-    for update using (auth.uid() = id);
-  create policy profiles_read_self on public.profiles
-    for select using (auth.uid() = id);
-
-  create policy practitioners_service_all on public.practitioners
-    for all using (auth.role() = 'service_role');
-  create policy client_cases_service_all on public.client_cases
-    for all using (auth.role() = 'service_role');
-
-  create policy "Admin manage case team roles" on public.case_team_roles
-    for all using (public.is_admin());
-  create policy "Practitioner reads own case roles" on public.case_team_roles
-    for select to authenticated
-    using ((practitioner_id = auth.uid()) or (supervisor_id = auth.uid()));
-
-  create policy cpl_service_all on public.client_practitioner_links
-    for all using (auth.role() = 'service_role');
-  create policy cpl_practitioner_select_active on public.client_practitioner_links
-    for select using (practitioner_id = auth.uid() and ended_at is null);
-
-  create policy "Admin full access to consent records" on public.consent_records
-    for all using (public.is_admin());
-  create policy "Users can view own consent records" on public.consent_records
-    for select using (profile_id = auth.uid());
-
-  create policy "Admins read testing mode" on public.testing_mode
-    for select using (exists (select 1 from public.profiles p
-      where p.id = auth.uid() and p.role = 'admin'));
-
-  -- Supabase's service_role genuinely bypasses RLS; a plain Postgres role
-  -- does not. Without this the harness would show policy refusals that
-  -- production never experiences, and every service-role step would fail
-  -- silently by matching zero rows.
-  alter role service_role bypassrls;
-  grant usage on schema public to authenticated, service_role;
-  grant select, insert, update, delete on public.profiles, public.practitioners,
-    public.client_cases, public.case_team_roles, public.client_practitioner_links,
-    public.consent_records, public.testing_mode to authenticated, service_role;
-`
-
-const FIXTURES = `
-  select set_config('request.jwt.claim.sub','',true);
-  insert into public.profiles (id, role, is_test_data) values
-    ('${ADMIN}','admin',true), ('${CLIENT}','user',true),
-    ('${PT}','practitioner',false), ('${OTHERP}','practitioner',false),
-    ('${OUTSIDER}','user',false)
-    on conflict (id) do nothing;
-  insert into public.practitioners (id, status, is_active, is_test_data) values
-    ('${PT}','active',true,false), ('${OTHERP}','active',true,false)
-    on conflict (id) do nothing;
-  insert into public.client_cases (id, client_id, status, is_test_data)
-    values ('${CASE_T}','${CLIENT}','active',true) on conflict (id) do nothing;
-  -- PT is NOT professionally eligible: absent evidence only, which is what a
-  -- freshly provisioned test identity looks like.
-  insert into public.test_eligibility (practitioner_id, case_role, eligible, blockers) values
-    ('${PT}','lead',false,'{credential_missing}'),
-    ('${OTHERP}','lead',false,'{credential_missing}')
-    on conflict (practitioner_id, case_role) do update
-      set eligible = excluded.eligible, blockers = excluded.blockers;
-  -- An unrelated, already-established care link, used to prove 0074 does not
-  -- let anybody reach somebody else's.
-  -- Seeded while OTHERP is still eligible, then withdrawn: the trigger is
-  -- real and would refuse an ineligible link, which is the point.
-  update public.test_eligibility set eligible = true, blockers = '{}'
-    where practitioner_id = '${OTHERP}';
-  insert into public.client_practitioner_links (client_id, practitioner_id)
-    values ('${CLIENT}','${OTHERP}');
-  update public.test_eligibility set eligible = false, blockers = '{credential_missing}'
-    where practitioner_id = '${OTHERP}';
-`
 
 // ─── Reporting ──────────────────────────────────────────────────────────────
 
