@@ -114,6 +114,45 @@ describe('§16.1 administrator security', () => {
     }
   })
 
+  it('mutates AS THE ADMINISTRATOR wherever RLS allows it', () => {
+    // This is not a style preference. enforce_case_team_role_rules() grants a
+    // Founder-authorised test assignment only when auth.uid() is a non-null
+    // admin. Written as the service role, auth.uid() is NULL, that branch can
+    // never be true, and EVERY test assignment is refused — the precise thing
+    // testing mode exists to permit. The same NULL left ended roles audited
+    // with actor_id = NULL and let both designation guards skip their
+    // administrator check.
+    const src = codeOnly(join(ADMIN_APP, 'app/actions/cockpit.ts'))
+
+    // case_team_roles and profiles both carry an is_admin() policy, so every
+    // write to them must go through the acting client.
+    for (const m of src.matchAll(/await\s+(\w+(?:\.\w+)?)\s*\n?\s*\.?from\('(case_team_roles|profiles)'\)([\s\S]{0,120}?)(insert|update|delete)\(/g)) {
+      const [, client, table, , verb] = m
+      expect(client, `${verb} on ${table} must act as the admin, not ${client}`)
+        .toBe('who.acting')
+    }
+
+    // And the supplementary audit row must be gone: one event, one row.
+    expect(src, 'the supplementary end-audit row should no longer exist')
+      .not.toContain('cockpit.case_role.ended_by')
+  })
+
+  it('names a reason wherever it still uses the service role', () => {
+    // The service role is legitimate where no admin policy exists, but each
+    // such use must say so — an unexplained `who.service` is how the
+    // attribution gap gets reintroduced.
+    const raw = read(join(ADMIN_APP, 'app/actions/cockpit.ts'))
+    const lines = raw.split('\n')
+    lines.forEach((line, i) => {
+      if (!/=\s*who\.service\b/.test(line)) return
+      const preamble = lines.slice(Math.max(0, i - 12), i).join('\n')
+      expect(
+        /SERVICE ROLE|service role|service_role/i.test(preamble),
+        `line ${i + 1} takes the service client with no stated reason`,
+      ).toBe(true)
+    })
+  })
+
   it('keeps the visual preview absent in production and free of real data', () => {
     const src = codeOnly(join(ADMIN_APP, VISUAL_PREVIEW))
 

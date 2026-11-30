@@ -31,22 +31,48 @@ export interface ActionResult {
   readonly refused?: boolean
 }
 
-/** Prove the caller is an authenticated admin, and return their identity. */
+/**
+ * Prove the caller is an authenticated admin, and hand back BOTH clients.
+ *
+ * WHY TWO CLIENTS, AND WHY IT MATTERS MORE THAN IT LOOKS
+ *
+ * `acting` carries the administrator's own JWT, so auth.uid() inside the
+ * database is their id. `service` bypasses RLS and has NO uid at all.
+ *
+ * Writing as the service role was not merely an attribution nicety - it broke
+ * the Cockpit's core function. enforce_case_team_role_rules() grants a
+ * Founder-authorised test assignment only when
+ *
+ *     v_actor IS NOT NULL AND <v_actor is an admin>
+ *
+ * With the service role v_actor is NULL, so that branch could never be true
+ * and every test assignment was refused - the exact thing testing mode exists
+ * to permit. The same NULL also made audit_case_team_role_change() record an
+ * ended role with actor_id = NULL, and made both test-designation guards skip
+ * their administrator check entirely (they enforce it only when auth.uid() is
+ * non-null).
+ *
+ * So: every mutation RLS allows an admin to make is made AS the admin. The
+ * service role is used only where no admin policy exists, and each such use
+ * says why.
+ */
 async function requireAdmin(): Promise<
-  | { ok: true; userId: string; name: string | null }
+  | { ok: true; userId: string; name: string | null;
+      acting: ReturnType<typeof createServerSupabaseClient>;
+      service: ReturnType<typeof createAdminClient> }
   | { ok: false; message: string }
 > {
-  const supabase = createServerSupabaseClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
+  const acting = createServerSupabaseClient()
+  const { data: { user }, error } = await acting.auth.getUser()
   if (error || !user) return { ok: false, message: 'Not signed in.' }
 
-  const admin = createAdminClient()
-  const { data: profile } = await admin
+  const service = createAdminClient()
+  const { data: profile } = await service
     .from('profiles').select('role, full_name').eq('id', user.id).maybeSingle()
   if (profile?.role !== 'admin') {
     return { ok: false, message: 'This action is available to administrators only.' }
   }
-  return { ok: true, userId: user.id, name: profile.full_name ?? null }
+  return { ok: true, userId: user.id, name: profile.full_name ?? null, acting, service }
 }
 
 // ─── Assignment ──────────────────────────────────────────────────────────────
@@ -65,11 +91,12 @@ export async function assignCaseRole(formData: FormData): Promise<ActionResult> 
     return { ok: false, message: 'A case, a person and a role are all required.' }
   }
 
-  const admin = createAdminClient()
+    // The switch is only READ here, so the service role is fine for it.
+  const testingClient = who.service
 
   // Withheld while the switch state is unknown: whether this assignment is
   // permitted depends on override authority, which is what cannot be read.
-  const testing = await getTestingMode(admin)
+  const testing = await getTestingMode(testingClient)
   if (authorityActionsBlocked(testing)) {
     return {
       ok: false,
@@ -80,7 +107,7 @@ export async function assignCaseRole(formData: FormData): Promise<ActionResult> 
 
   // assigned_by is NOT NULL, and it is what the audit trigger attributes an
   // INSERT to. The acting administrator is named here, never a system id.
-  const { error } = await admin.from('case_team_roles').insert({
+  const { error } = await who.acting.from('case_team_roles').insert({
     case_id: caseId,
     practitioner_id: practitionerId,
     team_role: teamRole,
@@ -113,11 +140,9 @@ export async function endCaseRole(formData: FormData): Promise<ActionResult> {
     return { ok: false, message: 'Give a reason. An ended role with no reason explains nothing later.' }
   }
 
-  const admin = createAdminClient()
-
-  // The row is ENDED, never deleted. History is the record of who was
+    // The row is ENDED, never deleted. History is the record of who was
   // responsible when, and it outlives the assignment.
-  const { data: ended, error } = await admin
+  const { data: ended, error } = await who.acting
     .from('case_team_roles')
     .update({ ended_at: new Date().toISOString(), end_reason: reason })
     .eq('id', roleId)
@@ -128,25 +153,19 @@ export async function endCaseRole(formData: FormData): Promise<ActionResult> {
   if (error) return { ok: false, refused: true, message: explainAssignmentError(error.message) }
   if (!ended) return { ok: false, message: 'That role was already ended, or no longer exists.' }
 
-  // Supplementary attribution. The database's own end-audit attributes to
-  // auth.uid(), which is NULL for this service-role update, so without this
-  // row the acting administrator would be lost. Structural facts only — no
-  // clinical content ever enters an audit payload.
-  await admin.rpc('record_admin_audit' as never, {
-    p_actor: who.userId,
-    p_actor_role: 'admin',
-    p_action: 'cockpit.case_role.ended_by',
-    p_resource_type: 'case_team_roles',
-    p_resource_id: ended.id,
-    p_metadata: {
-      outcome: 'applied',
-      case_id: ended.case_id,
-      practitioner_id: ended.practitioner_id,
-      team_role: ended.team_role,
-      end_reason: reason,
-      note: 'attribution supplement: the database end-audit cannot see a service-role actor',
-    },
-  } as never)
+  // NO SUPPLEMENTARY AUDIT ROW.
+  //
+  // An earlier version wrote a second `cockpit.case_role.ended_by` row because
+  // the database's end-audit attributes to auth.uid(), which was NULL for a
+  // service-role update. That was a patch over the wrong layer: it produced
+  // two rows for one event, the authoritative one of which was unattributed,
+  // and it could be skipped by any caller that forgot it.
+  //
+  // The update above is now made by the administrator themselves, so
+  // audit_case_team_role_change() sees a real auth.uid() and writes ONE
+  // correctly attributed `case_team_role.ended` row, inside the same
+  // transaction as the update. Attribution is atomic because it is the
+  // database's, not the application's.
 
   revalidatePath(`/cases/${caseId || ended.case_id}`)
   revalidatePath(`/people/${ended.practitioner_id}`)
@@ -172,7 +191,15 @@ export async function setTestingMode(formData: FormData): Promise<ActionResult> 
   if (!who.ok) return { ok: false, message: who.message }
 
   const desired = String(formData.get('enabled') ?? '') === 'true'
-  const admin = createAdminClient()
+
+  // SERVICE ROLE, DELIBERATELY. testing_mode carries a SELECT policy for
+  // admins and no write policy at all, so an authenticated admin cannot
+  // update it. Attribution does not suffer: enforce_testing_mode_attribution()
+  // REFUSES a change that does not name changed_by, and
+  // audit_testing_mode_change() records changed_by rather than auth.uid() —
+  // so this path is correctly attributed without a uid. Widening RLS here
+  // would need its own authorised migration and is not needed.
+  const admin = who.service
 
   if (desired && !isDevOnlyEnvironment()) {
     return {
@@ -209,7 +236,9 @@ export async function setNewCaseDefault(formData: FormData): Promise<ActionResul
   if (!who.ok) return { ok: false, message: who.message }
 
   const desired = String(formData.get('defaultTest') ?? '') === 'true'
-  const admin = createAdminClient()
+  // Service role for the same reason as setTestingMode, and attributed the
+  // same way, through changed_by.
+  const admin = who.service
 
   const { error } = await admin
     .from('testing_mode')
@@ -250,7 +279,11 @@ export async function loadTestCast(): Promise<ActionResult> {
     }
   }
 
-  const admin = createAdminClient()
+  // SERVICE ROLE, and only where it is unavoidable: creating auth accounts is
+  // a service-role operation, and `practitioners` carries a service_role-only
+  // policy. The one mutation an administrator IS permitted to make — the
+  // profile test designation — is made as them, below.
+  const admin = who.service
   const testing = await getTestingMode(admin)
   if (testing.status !== 'on') {
     return {
@@ -285,14 +318,26 @@ export async function loadTestCast(): Promise<ActionResult> {
 
     // Designate the identity as test data. This is what makes the override
     // reachable at all, and it is a fact about the account, not a credential.
-    await admin.from('profiles')
+    //
+    // AS THE ADMIN, not the service role. guard_profile_test_designation()
+    // enforces its administrator check ONLY when auth.uid() is non-null, and
+    // audits the change with that uid. Through the service role the check is
+    // skipped and the audit row names nobody.
+    const { error: desigError } = await who.acting.from('profiles')
       .update({ full_name: member.displayName, is_test_data: true })
       .eq('id', userId)
+    if (desigError) {
+      failed.push(`${member.slot}: designation refused - ${desigError.message}`)
+      continue
+    }
 
     // The practitioner record carries NO fabricated professional evidence:
     // no category, no registration, no DBS, no indemnity, no scope approval.
     // Every resulting gap is inside the published override scope, so testing
     // mode can set it aside honestly and the screens read "Not established".
+    // SERVICE ROLE: practitioners carries a service_role-only policy, so an
+    // admin cannot insert here. No attribution is lost - this is a creation,
+    // and the cast load is audited as a whole below.
     const { error: pracError } = await admin.from('practitioners').insert({
       id: userId,
       display_name: member.displayName,
@@ -338,14 +383,20 @@ export async function clearTestCast(): Promise<ActionResult> {
   const who = await requireAdmin()
   if (!who.ok) return { ok: false, message: who.message }
 
-  const admin = createAdminClient()
+  // SERVICE ROLE for the read only: `practitioners` carries a
+  // service_role-only policy, so listing the test identities needs it. The
+  // mutation below is made as the administrator.
+  const admin = who.service
 
   const { data: testPeople } = await admin
     .from('practitioners').select('id').eq('is_test_data', true)
   const ids = (testPeople ?? []).map((p) => p.id)
   if (ids.length === 0) return { ok: true, message: 'No test practitioners to clear.' }
 
-  const { data: ended, error } = await admin
+  // AS THE ADMIN. Each ended row is audited by the database trigger with the
+  // acting administrator's uid, in the same transaction — so clearing a cast
+  // leaves a properly attributed trail rather than a batch of anonymous ends.
+  const { data: ended, error } = await who.acting
     .from('case_team_roles')
     .update({ ended_at: new Date().toISOString(), end_reason: 'test cast cleared' })
     .in('practitioner_id', ids)

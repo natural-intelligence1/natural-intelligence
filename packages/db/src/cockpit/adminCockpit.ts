@@ -786,19 +786,25 @@ export async function getAuditTrail(
  *
  * `cockpit.*` entries are the few things no trigger covers.
  *
- * KNOWN GAP, recorded here rather than silently patched:
- * audit_case_team_role_change() attributes an END to
- * coalesce(auth.uid(), ...INSERT only...), so a service-role update — which is
- * how the Cockpit ends a role — writes `actor_id = NULL`. The Cockpit
- * therefore writes an additional attributed row, `cockpit.case_role.ended_by`,
- * so the acting administrator is never lost. The clean fix is a database
- * change to that trigger, which needs its own authorised migration number.
+ * THE ATTRIBUTION GAP IS CLOSED AT ITS SOURCE.
+ *
+ * An earlier version listed `cockpit.case_role.ended_by`: a second row the
+ * application wrote because audit_case_team_role_change() attributes an END to
+ * auth.uid(), which is NULL for a service-role update. That was a patch over
+ * the wrong layer — two rows for one event, the authoritative one anonymous,
+ * and skippable by any caller that forgot it.
+ *
+ * The Cockpit now makes those writes AS THE ADMINISTRATOR, so the database
+ * writes one correctly attributed row inside the same transaction as the
+ * change. The supplementary row is gone, and so is the action name.
  */
 export const COCKPIT_AUDIT_ACTIONS = [
   'testing_mode.changed',
   'case_team_role.assigned',
   'case_team_role.ended',
-  'cockpit.case_role.ended_by',
+  'profile.test_designation_changed',
+  'case.test_designation_changed',
+  'case_taking.signed',
   'cockpit.test_cast.loaded',
   'cockpit.test_cast.cleared',
 ] as const
