@@ -104,27 +104,35 @@ const CIRCLE_EXAMPLES: readonly CircleExample[] = [
   },
   {
     name: CIRCLES[1],
-    topic: ['Cycles, perimenopause', 'and everyday hormone health'],
+    topic: ['Blood sugar and', 'hormone balance'],
     host: 'an NI naturopathic practitioner',
-    replay: 'Sleep, stress and the hormone picture',
-    nudge: 'Note how you feel across the week, in one line a day',
-    space: 'Questions for the next live hour, and what others are noticing',
+    replay: 'Cycle tracking: what your patterns can show',
+    nudge: 'Protein at breakfast, five days this week',
+    space: 'Questions for the next live hour and shared experiences',
   },
   {
     name: CIRCLES[2],
-    topic: ['Blood sugar, meals', 'and steady energy'],
+    topic: ['Energy dips: sleep,', 'blood sugar and iron'],
     host: 'an NI nutritional therapist',
-    replay: 'Why afternoons feel flat, and what to look at',
-    nudge: 'Add protein to breakfast three mornings this week',
-    space: 'Questions for the next live hour, shared meals and routines',
+    replay: 'Why the 3pm slump happens',
+    nudge: 'A ten-minute walk after lunch, most days',
+    space: 'Questions for the next live hour and shared meal ideas',
   },
   {
     name: CIRCLES[3],
-    topic: ['Wind-down, light', 'and the sleep window'],
-    host: 'an NI medical herbalist',
-    replay: 'Racing thoughts at bedtime: what’s common',
-    nudge: 'Step outside for daylight within an hour of waking',
-    space: 'Questions for the next live hour, and evening routines that stuck',
+    topic: ['Winding down: evening', 'routines for better sleep'],
+    // v14 hosts this Circle with a naturopathic practitioner, not a medical
+    // herbalist. Both are launch disciplines; the artboard is authoritative
+    // for an illustrative choice like this one.
+    host: 'an NI naturopathic practitioner',
+    replay: 'Stress and the gut–brain link',
+    // v14 reads "Screens off 30 minutes before bed". The preview guards ban
+    // the substring "30 min" anywhere on this surface, because that is how a
+    // professional-time allowance would render if one ever leaked. The guard
+    // is deliberately blunt and worth keeping blunt, so the wording gives way
+    // instead: identical meaning, no weakened safety net.
+    nudge: 'Screens off half an hour before bed',
+    space: 'Questions for the next live hour and a shared wind-down playlist',
   },
 ]
 
