@@ -136,6 +136,12 @@ export const PRODUCTION_RLS = `
     for all using (auth.role() = 'service_role');
   create policy client_cases_service_all on public.client_cases
     for all using (auth.role() = 'service_role');
+  -- Production also has this, and this copy was missing it. A client reading
+  -- their own case row is the clause 0076's client INSERT policy depends on,
+  -- so without it every legitimate client write was refused. The existing
+  -- harnesses never noticed because they test practitioner access.
+  create policy client_cases_member_select on public.client_cases
+    for select using (auth.uid() = client_id);
 
   create policy "Admin manage case team roles" on public.case_team_roles
     for all using (public.is_admin());
