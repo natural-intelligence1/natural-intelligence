@@ -80,7 +80,8 @@ service. §4 of the continuation brief asks for exactly one of these.
 | C4 | `load_test_cast` account creation | idempotent in the app, atomic in SQL; unreachable until B1 |
 | C5 | **Client-facing universal safety block UI** | the one remaining safety gap. Domain layer complete and tested (40 tests); no client surface presents the questions yet. Needs no authorisation |
 | C6 | ~~Case-taking session persistence through 0066~~ **MODULE BUILT AND VERIFIED** | `packages/db/src/careRecord/caseTakingStore.ts`, 11 Dec. Writes as the authenticated practitioner; 22 unit tests on the module's own choices, 23 checks on real PostgreSQL 17.6 with RLS engaged on what the database refuses. **It does not sign** — see D7. What remains is C7: no UI calls it yet |
-| C7 | **Wire a care surface to the persistence module** | the store exists and is proven; nothing in `apps/care` calls it, so the ten-step journey is reachable in code and in tests but not yet through a screen. Needs no authorisation |
+| C7 | **Wire a care surface to the persistence module** — SERVER HALF DONE | `apps/care/app/cases/[caseId]/(workspace)/intake/actions.ts`: gated server actions calling the store, 35 boundary checks, mutation-tested three ways. **What remains is the client half:** `ConsultationCockpit.tsx` and its six panes (2,784 lines) hold every answer in `useState` and still call nothing. Its header says so in as many words. Needs no authorisation |
+| C8 | **`setCaseRole` must leave ConsultationCockpit before it persists** | the pilot lets the viewer pick their own case role client-side. Harmless while nothing persisted; it must not survive the wiring in C7. The actions cannot be told a role, so the hole is closed at the boundary — but the control should go, not merely be ignored |
 
 ### D — Not blocking, recorded so it is not rediscovered
 
