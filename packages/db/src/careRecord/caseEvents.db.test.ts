@@ -22,7 +22,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const MIGRATION = join(HERE, '../../../../supabase/migrations/0062_case_events_client_authorship.sql')
+const MIGRATION = join(HERE, '../../../../supabase/migrations/0076_case_event_authorship.sql')
 const SCAFFOLD = join(HERE, '__fixtures__/caseEventsScaffold.sql')
 
 // ─── THIS SUITE DEPENDS ON A FROZEN MIGRATION ───────────────────────────────
@@ -198,9 +198,18 @@ dbDescribe('a client cannot forge', () => {
   it('another actor\'s identity', async () => {
     // The forgery the policy exists for. The id is checked against the JWT,
     // never against what the insert claims.
+    //
+    // Under 0076 the AUTHORSHIP TRIGGER answers first, as this suite already
+    // notes two tests below: a BEFORE INSERT trigger runs before the RLS
+    // check. That is a strict improvement rather than a drift — the policy
+    // only ever constrained `authenticated`, so under 0062 a service-role
+    // caller could attribute an event to anyone at all. The trigger refuses
+    // every caller. Either way the row does not exist, which is what matters.
     await become(CLIENT_A)
-    expect(await refusal(clientInsert({ actor: CLIENT_B }))).toMatch(/row-level security/i)
-    expect(await refusal(clientInsert({ actor: PRAC }))).toMatch(/row-level security/i)
+    expect(await refusal(clientInsert({ actor: CLIENT_B })))
+      .toMatch(/only be attributed to its own author|row-level security/i)
+    expect(await refusal(clientInsert({ actor: PRAC })))
+      .toMatch(/only be attributed to its own author|row-level security/i)
   })
 
   it('an unattributed client event', async () => {
@@ -217,8 +226,13 @@ dbDescribe('a client cannot forge', () => {
   })
 
   it('anything at all while signed out', async () => {
+    // Signed out means auth.uid() is NULL, so under 0076 the trigger refuses
+    // for the sharper reason: a named capacity requires an authenticated
+    // actor. That branch is also what stops a service-role caller writing a
+    // client's words, which RLS could never do.
     await become(null)
-    expect(await refusal(clientInsert())).toMatch(/row-level security/i)
+    expect(await refusal(clientInsert()))
+      .toMatch(/requires an authenticated actor|row-level security/i)
   })
 
   it('an update on a case that is not theirs even when signed in as nobody\'s client', async () => {
@@ -408,5 +422,61 @@ dbDescribe('actor attribution is coherent by constraint', () => {
                    insert into practitioners (id) values ('${PRAC}');
                    insert into case_practitioner_work (case_id, practitioner_id, status)
                      values ('${CASE_A}','${PRAC}','assigned');`)
+  })
+})
+
+// ── The correction 0076 makes over the unapplied 0062 ───────────────────────
+//
+// 0062's client INSERT policy already required actor_user_id = auth.uid(), so
+// a CLIENT could not forge another client's words. But a policy constrains
+// `authenticated` and says nothing to the service role, which bypasses RLS
+// altogether. Under 0062 a service-role caller could therefore insert a row
+// with actor_capacity = 'client' and actor_user_id set to ANY profile, and it
+// would read — to a practitioner, and in the audit trail — as something the
+// client said.
+//
+// That is the same weakness 0075 removed from the testing switch, and the
+// reason 0076 puts the rule in a TRIGGER instead of only in a policy: a
+// trigger is met by every caller.
+//
+// `asOwner()` is the honest stand-in for the service role here: it resets to
+// the table owner, which bypasses RLS exactly as service_role does. If these
+// tests pass with RLS bypassed, the protection is genuinely structural rather
+// than a policy the service role never sees.
+
+dbDescribe('a service-role caller cannot author a client event (0076)', () => {
+  it('cannot attribute a client event to a client', async () => {
+    await asOwner()
+    await db.exec(`set test.auth_uid = ''; set test.auth_role = 'service_role';`)
+    expect(await refusal(clientInsert({ actor: CLIENT_A })))
+      .toMatch(/requires an authenticated actor/i)
+  })
+
+  it('cannot attribute a practitioner event to a practitioner', async () => {
+    await asOwner()
+    await db.exec(`set test.auth_uid = ''; set test.auth_role = 'service_role';`)
+    expect(await refusal(clientInsert({ actor: PRAC, capacity: 'practitioner' })))
+      .toMatch(/requires an authenticated actor/i)
+  })
+
+  it('still writes an unattributed event, which is how existing writers work', async () => {
+    // complete_practitioner_work predates these columns and sets no capacity.
+    // It must keep working untouched — that is what makes the strict rule
+    // above cost nothing today.
+    await asOwner()
+    await db.exec(`set test.auth_uid = ''; set test.auth_role = 'service_role';`)
+    const before = (await rows(`select count(*)::int as n from case_events`))[0] as { n: number }
+    await db.exec(clientInsert({ actor: null, capacity: null }))
+    const after = (await rows(`select count(*)::int as n from case_events`))[0] as { n: number }
+    expect(after.n).toBe(before.n + 1)
+  })
+
+  it('a caller with a session cannot name somebody else, even bypassing RLS', async () => {
+    // The other half of the rule: having an auth.uid() is not permission to
+    // attribute an event to a different person.
+    await asOwner()
+    await db.exec(`set test.auth_uid = '${CLIENT_A}'; set test.auth_role = 'service_role';`)
+    expect(await refusal(clientInsert({ actor: CLIENT_B })))
+      .toMatch(/only be attributed to its own author/i)
   })
 })

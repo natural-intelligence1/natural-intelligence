@@ -360,3 +360,82 @@ not exercise. Those tests found two defects in earlier drafts of this file: an
 unconditional append-only guard that refused its own `ON DELETE SET NULL`, and
 an actor-coherence CHECK that would have blocked erasing a person. Both are
 fixed and both have a test.
+
+---
+
+## `0076_case_event_authorship.sql` — WRITTEN, NOT APPLIED
+
+Replaces the unapplied, branch-only `0062_case_events_client_authorship`
+against the current schema. Written 11 December 2026 for the Master Mission.
+**Awaiting Founder authorisation. Not applied. Catalogue remains at 75.**
+
+### Why a replacement rather than applying `0062`
+
+`0062` is good work and most of it is carried over verbatim, including the two
+defects its own tests caught and fixed. Its client INSERT policy already
+required `actor_user_id = auth.uid()`, so a client could never forge another
+client's words — it reached the conclusion `0075` later had to reach the hard
+way.
+
+One decision does not survive. A policy constrains `authenticated` and says
+nothing to the service role, which bypasses RLS entirely. Under `0062` a
+service-role caller could insert `actor_capacity = 'client'` with
+`actor_user_id` set to **any** profile, and the row would read — to a
+practitioner, and in the audit trail — as something the client said.
+
+That was demonstrated, not argued. The same statement, run with RLS bypassed
+and no authenticated user, against each migration on a real Postgres:
+
+| Migration | Service-role write of a client's words | Rows after |
+|---|---|---|
+| `0062` | **ACCEPTED** | 1 |
+| `0076` | **REFUSED** — "requires an authenticated actor" | 0 |
+
+`0076` therefore puts the rule in a **trigger** rather than only in a policy,
+because a trigger is met by every caller. This is the same correction `0075`
+made to the testing switch: a named actor is not the same as an authenticated
+one.
+
+### Scope
+
+Additive to `case_events`, which currently has no attribution at all
+(`id, case_id, event_type, source_table, source_id, event_payload, created_at`):
+
+- `actor_user_id uuid` → `profiles(id)` **ON DELETE SET NULL** (erasing a
+  person must not delete the clinical record of what happened)
+- `actor_capacity text` CHECK in (`client`, `practitioner`, `admin_support`, `system`)
+- CHECK: a `system` event names no human
+- `occurred_at timestamptz` — when it happened, distinct from when NI received it
+- Policy `case_events_client_insert`: one event type (`follow_up_answer`), own
+  case only, self as actor only, `occurred_at` not null and not in the future
+- `enforce_case_event_authorship()` BEFORE INSERT — a named capacity needs an
+  authenticated actor and may only name that actor; a client cannot choose
+  their own `created_at`
+- `block_case_event_rewrite()` BEFORE UPDATE OR DELETE — append-only for every
+  role, with exactly one permitted UPDATE: the `ON DELETE SET NULL` the FK
+  itself issues when a person is erased
+
+### What it does not do
+
+No backfill — historical rows genuinely have no known actor and inventing one
+would manufacture provenance. No new client read. No change to consent,
+eligibility, the testing switch or any applied migration. A client cannot amend
+or withdraw an update; a correction is a new event.
+
+**Deliberately stricter than `0062`, with a real cost:** a future server action
+recording a practitioner event must write as the practitioner, not as the
+service role. WP3 already established that shape for `case_team_roles`, where
+the Cockpit writes as the acting administrator. Nothing existing breaks —
+every column is nullable, every new branch passes for a NULL capacity, and the
+existing service-role writer (`complete_practitioner_work`) sets no capacity.
+
+### Verification
+
+- Applies cleanly to real PostgreSQL 17.6, and **twice** — every statement is
+  `IF NOT EXISTS`, `CREATE OR REPLACE` or guarded by a `DO` block
+- 34 PGlite tests in `packages/db/src/careRecord/caseEvents.db.test.ts`, which
+  executes this file verbatim: the 30 inherited from `0062` (two updated,
+  because the trigger now answers before RLS does — a strict improvement) plus
+  4 new ones proving the service-role hole is closed with RLS bypassed
+- Unblocks `CLIENT_UPDATE_WRITE_PATH`, which reports `awaiting_migration`, and
+  with it the Sprint 5 feedback loop
