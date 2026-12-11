@@ -363,7 +363,57 @@ fixed and both have a test.
 
 ---
 
-## `0076_case_event_authorship.sql` — WRITTEN, NOT APPLIED
+## `0076_case_event_authorship.sql` — **APPLIED 11 Dec 2026 (`20261211230549`)**
+
+Catalogue **75 → 76**. Authorised explicitly by the Founder, who asked six
+pre-flight questions first; all six were verified mechanically before the
+confirmation was re-issued, and the migration was NOT modified to apply it.
+
+**Nothing existing was removed or replaced.** The file contains three
+statements that look destructive and are not: `drop policy if exists
+case_events_client_insert`, and `drop trigger if exists` for each of its two
+triggers. All three targets *did not exist* beforehand — the live policies were
+`case_events_member_select`, `case_events_practitioner_select` and
+`case_events_service_all`, and `case_events` carried no triggers at all — so
+every drop was a no-op guarding only objects this same migration then creates.
+There is no DELETE, TRUNCATE, UPDATE, DROP TABLE, DROP COLUMN or DROP
+CONSTRAINT anywhere in it, and no backfill.
+
+**The five existing rows are provably untouched.** A fingerprint over the seven
+pre-existing columns — `md5` of
+`id#case_id#event_type#source_table#source_id#event_payload#created_at` across
+all rows — was `2ca30fc03e3580e81e42c91a533681e8` before and
+`2ca30fc03e3580e81e42c91a533681e8` after. A whole-row `::text` fingerprint was
+taken first and discarded as useless: adding columns changes it even when the
+data is identical, so it would have shown a difference that meant nothing.
+
+**Verified after apply.** Columns 7 → 10; policies 3 → 4 with all three
+originals intact; triggers 0 → 2; both CHECK constraints present. Unchanged:
+3 client cases, 90 intake answers, 0 case-taking sessions, 0 case-team roles,
+testing mode OFF, activation hold closed.
+
+**Behaviourally proven against Production, committing nothing** — eight
+attempts inside a transaction deliberately aborted at the end:
+
+| | Attempt | Result |
+|---|---|---|
+| 1 | service role authors a `client` event naming a profile | REFUSED — *requires an authenticated actor; a service-role caller cannot author one* |
+| 2 | service role authors a `practitioner` event | REFUSED — same rule |
+| 3 | named capacity with no actor | REFUSED — *must name its actor* |
+| 4 | capacity `auditor` | REFUSED — `case_events_actor_capacity_check` |
+| 5 | `system` event naming a human | REFUSED — `case_events_system_has_no_actor` |
+| 6 | service role rewrites a real event | REFUSED — *append-only: record a new event* |
+| 7 | service role deletes a real event | REFUSED — *cannot be deleted while its case exists* |
+| 8 | existing capacity-less writer (`complete_practitioner_work`'s shape) | **ACCEPTED** — 0076 did not break it |
+
+Row count and fingerprint re-checked afterwards: 5 rows, fingerprint unchanged,
+0 rows carrying a capacity. The successful attempt 8 was rolled back with the
+rest.
+
+**0062 remains frozen and absent from `supabase/migrations/`.** It was not
+restored and not applied.
+
+### Original pre-application note
 
 Replaces the unapplied, branch-only `0062_case_events_client_authorship`
 against the current schema. Written 11 December 2026 for the Master Mission.

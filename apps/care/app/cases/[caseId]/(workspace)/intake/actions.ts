@@ -52,6 +52,7 @@ import {
   type CaseTakingSessionRow, type CaseTakingEntryRow,
   type ConsultationKind, type StoreRefusalCode,
 } from '@natural-intelligence/db/careRecord'
+import { signOffCaseTakingSession } from '@natural-intelligence/db/cockpit'
 
 export type ActionRefusal =
   | 'auth'            // no valid session
@@ -224,4 +225,66 @@ export async function moveConsultation(
     actorId: at.practitionerId, at: new Date().toISOString(),
   })
   return moved.ok ? { ok: true, value: moved.value } : refuse(moved.code)
+}
+
+/**
+ * Sign the consultation — by DELEGATING to the one canonical path.
+ *
+ * This action writes nothing. `signOffCaseTakingSession()` owns the write,
+ * runs `authoriseCaseTakingSignOff` before it in the same function, resolves
+ * the actor's case role and the Lead's eligibility from the DATABASE rather
+ * than from anything passed in here, and performs the update conditionally on
+ * `signed_off_at IS NULL` and on the revision the decision was made against.
+ *
+ * So there are still two gates and one writer: this file establishes who is
+ * asking and that they may open the case at all, and the canonical path
+ * decides whether that person may sign THIS record and then does it.
+ *
+ * `signedOffAt: null` is not an assumption. openSessionForCase filters on
+ * `state <> 'signed_off'`, and `case_taking_signoff_state` makes that
+ * equivalent to `signed_off_at IS NULL`. The canonical write re-checks it
+ * anyway, so a wrong value here would be refused rather than believed.
+ */
+export async function signOffConsultation(caseId: string): Promise<
+  ActionResult<{ sessionId: string; at: string }>
+> {
+  const who = await gate(caseId)
+  if (!who.ok) return refuse(who.code)
+
+  const supabase = createServerSupabaseClient()
+  const open = await openSessionForCase(supabase, caseId)
+  if (!open.ok) return refuse(open.code)
+  if (!open.value) return refuse('no_open_session')
+
+  const outcome = await signOffCaseTakingSession(supabase, {
+    actor: { practitionerId: who.practitionerId, role: 'practitioner' },
+    // Equal to the actor by construction. The guard refuses them differing,
+    // so this cannot be used to sign in someone else's name.
+    signedOffBy: who.practitionerId,
+    session: {
+      id: open.value.id,
+      caseId: open.value.caseId,
+      state: open.value.state,
+      signedOffAt: null,
+      revision: open.value.revision,
+    },
+    at: new Date().toISOString(),
+  })
+
+  if (!outcome.signed) {
+    // The guard's own words reach the practitioner. A refusal that said
+    // "something went wrong" would hide which authority was missing.
+    return {
+      ok: false,
+      code: outcome.refusal.code === 'already_signed' ? 'already_signed' : 'refused_by_db',
+      message: outcome.refusal.blockers?.length
+        ? `${outcome.refusal.message} (${outcome.refusal.blockers.join(', ')})`
+        : outcome.refusal.message,
+    }
+  }
+
+  return {
+    ok: true,
+    value: { sessionId: outcome.attribution.sessionId, at: outcome.attribution.at },
+  }
 }

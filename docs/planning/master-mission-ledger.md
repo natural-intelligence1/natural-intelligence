@@ -14,7 +14,7 @@ Updated: 2026-12-11 (second update — care spine, safety layer, 0076 verificati
 | | |
 |---|---|
 | Canonical main | `1834fe9` |
-| Migration catalogue | **75** — 0073 `20261130002118`, 0074 `20261130033032`, 0075 `20261130033127` |
+| Migration catalogue | **76** — 0073 `20261130002118`, 0074 `20261130033032`, 0075 `20261130033127`, 0076 `20261211230549` |
 | Deployments | web / admin / care all READY on `1834fe9`, `aliasError: null` |
 | `testing_mode.enabled` | **false**, and `changed_by` still null — never once activated |
 | `testing_mode.activation_allowed` | **false** — the hold, closed |
@@ -26,14 +26,14 @@ Verified by direct query on 2026-12-11, unchanged from the WP3 close.
 
 ## 2. Migration state
 
-Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0075 (55 files on main).
+Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0076 (56 files on main).
 
 | Number | State | Note |
 |---|---|---|
 | 0055 | **quarantined** | in `supabase/deferred/`, not in `supabase/migrations/` |
 | 0061 | **frozen** | protocol signing; never on main |
 | 0062 | **frozen** | client case-event authorship; never on main. Superseded — see 0076 |
-| 0076 | **written and VERIFIED, NOT applied** | the authorised 0062 replacement. 35/35 on real PostgreSQL 17.6 across the eight properties §3 named; 34 PGlite behavioural tests retained. Awaiting authorisation |
+| 0076 | **APPLIED 11 Dec 2026 (`20261211230549`)** — catalogue 75 → 76; 8/8 behavioural checks live in Production, committing nothing; the 5 existing `case_events` rows fingerprint-identical before and after | the authorised 0062 replacement. 35/35 on real PostgreSQL 17.6 across the eight properties §3 named; 34 PGlite behavioural tests retained. Awaiting authorisation |
 
 **0076 scope, for authorisation.** Additive to `case_events`: `actor_user_id`
 (FK to profiles, ON DELETE SET NULL), `actor_capacity` (client / practitioner /
@@ -57,7 +57,7 @@ service. §4 of the continuation brief asks for exactly one of these.
 | # | Dependency | Blocks | Consequence of deferral |
 |---|---|---|---|
 | A0 | ~~Annex 1 reach — 16 immediate-notice red flags the intake cannot ask~~ **RESOLVED in the domain layer** | — | The Universal Clinical Safety Layer asks all 24 previously unreachable rules independently of body system, with approved wording and approved CV06 notices, and the practitioner view is live. **No longer a Founder decision.** What remains is the client-facing block UI — see C5 — which needs no authorisation. Until it exists every rule reads "Not asked", which the Safety page states in as many words rather than implying a negative finding |
-| A1 | **Authorise migration 0076** | Sprint 5 feedback loop; client-reported observations | The client has no way to record anything between reviews. The workspace must tell the practitioner that clients cannot yet report, rather than showing an empty list that implies they said nothing |
+| ~~A1~~ | ~~**Authorise migration 0076**~~ **AUTHORISED AND APPLIED 11 Dec** | Sprint 5 feedback loop; client-reported observations | The client has no way to record anything between reviews. The workspace must tell the practitioner that clients cannot yet report, rather than showing an empty list that implies they said nothing |
 | A2 | **Lift the activation hold** — needs its own migration; by design no application path can reach `activation_allowed` | Sprint 6 Phase A in Production | Synthetic walkthroughs stay local only. Does **not** block local verification |
 | A3 | **Eleven placement decisions** — `docs/clinical/annex1-link-validation-pack.md` | moving 10 rules into their own body-system sections | All eleven are about WHERE a question sits; **none reopens clinical wording**, which closed 3 October 2026. Three are flagged weak and a "no" is expected. Deferring costs nothing in safety terms: each affected rule is already reachable through the universal block, which is the safer of the two placements |
 | A4 | Lift or formally supersede **frozen 0061** | Sprint 4 Protocol work | Protocol architecture stays frozen |

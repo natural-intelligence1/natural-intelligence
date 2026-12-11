@@ -70,6 +70,7 @@ describe('every action gates before it writes', () => {
         ...[
           /startCaseTaking\(/, /saveAnswer\(/, /saveObservation\(/,
           /saveSafetyAnswer\(/, /applyTransition\(/, /loadEntries\(/,
+          /signOffCaseTakingSession\(/,
         ].map((re) => { const m = a.body.match(re); return m ? m.index! : Infinity }),
       )
       if (storeAt < Infinity) {
@@ -152,7 +153,7 @@ describe('it writes as the practitioner', () => {
   })
 })
 
-describe('signing is not reachable from here', () => {
+describe('signing goes through the one canonical path', () => {
   it('no action mentions a signature column or the signed state as a target', () => {
     expect(CODE).not.toMatch(/signed_off_at/)
     expect(CODE).not.toMatch(/signed_off_by/)
@@ -162,9 +163,43 @@ describe('signing is not reachable from here', () => {
     expect(move.params).not.toMatch(/to:[^)]*'signed_off'/)
   })
 
-  it('does not import the signing path', () => {
-    expect(CODE).not.toContain('signOffCaseTakingSession')
+  it('signs ONLY by delegating to the canonical path', () => {
+    // This rule CHANGED, and the change is the point. It used to read "does
+    // not import the signing path", which was right while nothing here
+    // signed. The Cockpit must be able to sign, through the canonical
+    // operation — so the rule is now delegation rather than abstinence, and
+    // what must stay true is that this file performs no signature write of
+    // its own.
+    expect(CODE).toContain('signOffCaseTakingSession')
     expect(CODE).not.toContain('writeSignature')
+  })
+
+  it('performs no signature write of its own', () => {
+    // signOffCaseTakingSession owns the UPDATE. The request fields this file
+    // fills — signedOffBy, signedOffAt — are that function's API, not column
+    // names, which is why the blunt column check still passes on the facts.
+    expect(CODE).not.toMatch(/signed_off_at/)
+    expect(CODE).not.toMatch(/signed_off_by/)
+    expect(CODE).not.toMatch(/from\(\s*['"`]case_taking_sessions/)
+    expect(CODE).not.toMatch(/\.update\(/)
+  })
+
+  it('gates before the canonical signer is even called', () => {
+    const fn = CODE.slice(CODE.indexOf('export async function signOffConsultation'))
+    const gateAt = fn.indexOf('gate(caseId)')
+    const signAt = fn.indexOf('signOffCaseTakingSession(')
+    expect(gateAt).toBeGreaterThan(-1)
+    expect(signAt).toBeGreaterThan(gateAt)
+  })
+
+  it('cannot sign in another practitioner\'s name', () => {
+    // signedOffBy is the gated actor, never an argument. The canonical guard
+    // separately refuses actor and signedOffBy differing, so the loop is
+    // closed at both ends.
+    const fn = CODE.slice(CODE.indexOf('export async function signOffConsultation'))
+    expect(fn).toMatch(/signedOffBy:\s*who\.practitionerId/)
+    const params = fn.slice(fn.indexOf('(') + 1, fn.indexOf(')'))
+    expect(params).not.toMatch(/signedOffBy/)
   })
 })
 
