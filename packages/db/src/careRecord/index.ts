@@ -57,3 +57,4 @@ export { loadCaseOverviewFacts } from './caseWorkspace'
 export type { CaseOverviewFacts, OutstandingWorkItem, CaseConcern } from './caseWorkspace'
 
 export * from './careSpine'
+export * from './caseTakingStore'

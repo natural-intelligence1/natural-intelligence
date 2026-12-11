@@ -46,6 +46,28 @@ type ExemptionKind =
    * write by its shape.
    */
   | 'no-mutation-verb'
+  /**
+   * WRITES case_taking_sessions, but cannot create a signature — because it
+   * does not name a signature column anywhere, in a write OR in a read.
+   *
+   * Added 11 Dec 2026, when case-taking persistence first needed to start a
+   * consultation and move it between states. The two kinds above could not
+   * cover it: it genuinely mutates, and it genuinely names the table.
+   *
+   * The guarantee this kind rests on is NOT a regex that recognises a write.
+   * The guard's author rejected that approach above, and was right to. It is
+   * the schema:
+   *
+   *     case_taking_signoff_state
+   *       CHECK ((state = 'signed_off') = (signed_off_at IS NOT NULL))
+   *
+   * A file that never names signed_off_at cannot supply it, and the CHECK
+   * makes state = 'signed_off' WITHOUT it impossible. So such a file cannot
+   * produce a signature however its statements are shaped, by accident or by
+   * a later careless edit — and the blunt "does it mention the column at all"
+   * test below is enough to establish it, with nothing left to trust.
+   */
+  | 'session-writer-no-signature-column'
 
 interface DocumentedNonWriter {
   path: string
@@ -82,6 +104,19 @@ const DOCUMENTED_NON_WRITERS: DocumentedNonWriter[] = [
       'the Founder-facing evidence that the empty state is real rather than a fixture, so the ' +
       'copy keeps the table name. The page has no server action, no form and no mutation ' +
       'verb — see crt/founderReviewBoundary.test.ts.',
+  },
+  {
+    path: 'packages/db/src/careRecord/caseTakingStore.ts',
+    kind: 'session-writer-no-signature-column',
+    why:
+      'The 0066 persistence module: starts a consultation, records answers, observations and ' +
+      'safety entries, and moves a session between states, all as the authenticated ' +
+      'practitioner. It had a writeSignature() when first written, and THIS TEST failed it — ' +
+      'correctly; the function was removed rather than exempted, and signing stays in ' +
+      'signOffCaseTakingSession(). The module now contains no signature column at all, so it ' +
+      'cannot make a signature even if a later edit tried: the schema CHECK ties state to ' +
+      'signed_off_at. Its own 22 unit tests and 23 real-PostgreSQL checks in ' +
+      'concurrency/caseTakingStore.mjs cover the rest.',
   },
 ]
 
@@ -293,6 +328,40 @@ describe('the documented exemption is genuinely not a write path', () => {
       const constBlock = src.slice(src.indexOf('export const Constants'))
       expect(constBlock).not.toMatch(/signed_off/)
       expect(constBlock).not.toMatch(/case_taking/)
+    })
+  }
+
+  for (const e of DOCUMENTED_NON_WRITERS.filter(
+    (x) => x.kind === 'session-writer-no-signature-column')) {
+    it(`${e.path} does not name a signature column at all`, () => {
+      // The whole exemption rests on this. Not "does not write one" — does not
+      // NAME one, which is the same blunt test the rule above applies, and is
+      // not fooled by a column name held in a variable or an object built a
+      // few lines up.
+      const src = codeOf(join(REPO, e.path))
+      expect(src, `${e.path} names signed_off_at`).not.toMatch(/signed_off_at/)
+      expect(src, `${e.path} names signed_off_by`).not.toMatch(/signed_off_by/)
+    })
+
+    it(`${e.path} never assigns the signed-off state`, () => {
+      // Belt and braces. Even if it did, the CHECK would refuse the statement,
+      // because the column it would also have to set is absent above.
+      const src = codeOf(join(REPO, e.path))
+      expect(src, `${e.path} assigns state: 'signed_off'`).not.toMatch(
+        /\bstate\s*:\s*['"`]signed_off['"`]/,
+      )
+    })
+
+    it(`${e.path} does not re-decide authority`, () => {
+      // A writer that computed its own authority would be a second answer to
+      // the question the guard exists to answer once.
+      const src = codeOf(join(REPO, e.path))
+      for (const banned of [
+        'authoriseCaseTakingSignOff', 'practitioner_eligibility',
+        'createAdminClient', 'service_role',
+      ]) {
+        expect(src, `${e.path} reaches for ${banned}`).not.toContain(banned)
+      }
     })
   }
 
