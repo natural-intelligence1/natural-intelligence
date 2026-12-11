@@ -55,6 +55,7 @@ service. §4 of the continuation brief asks for exactly one of these.
 
 | # | Dependency | Blocks | Consequence of deferral |
 |---|---|---|---|
+| A0 | **Annex 1 reach — 16 immediate-notice red flags the intake cannot ask** | any client care journey being called complete | The intake has 3 sections against Annex 1's 9 body systems. 24 of 37 approved rules have no section at all; 16 of those must notice at the point of answer (chest pain to the arm, fit, sudden vision loss, cauda equina signs, thoughts of ending one's life). Approved wording exists and is in the code — there is nowhere to ask it. Measured by `summariseAnnex1Reach()`; three routes in the validation pack |
 | A1 | **Authorise migration 0076** | Sprint 5 feedback loop; client-reported observations | The client has no way to record anything between reviews. The workspace must tell the practitioner that clients cannot yet report, rather than showing an empty list that implies they said nothing |
 | A2 | **Lift the activation hold** — needs its own migration; by design no application path can reach `activation_allowed` | Sprint 6 Phase A in Production | Synthetic walkthroughs stay local only. Does **not** block local verification |
 | A3 | **Clinical validation of any new mapping** | wiring Annex 1's 34 unwired rules to questions | Approved wording is present but unreachable by a client. See §4 |
@@ -114,9 +115,25 @@ All 37 are now in `annex1Catalogue.ts` and all 35 guidance rows in
 extracted — the tables parsed column by column, then checked against the three
 hand-entered rules, where rule 7's question matches character for character.
 
-What remains is **linking**, not authoring: 34 rules carry approved wording and
-no reviewed link reasoning, and every one reports
-`wording_only_not_yet_wired`.
+What remains is not authoring — but nor is it only linking, which is what the
+first pass of this work assumed. Measured in `annex1Coverage.ts`:
+
+| | Rules |
+|---|---|
+| Asked by the intake today | **3** (7, 9, 26) |
+| In pilot scope, link review needed | **10** |
+| **No intake section covers them** | **24** |
+| Of those, notice due at the point of answer | **16** |
+
+The pilot has three sections — digestion, energy, sleep — against Annex 1's
+nine body systems. Respiratory, Cardiovascular, Nervous, Musculoskeletal,
+Reproductive, Skin and Immune are not in the intake, so the approved questions
+about chest pain, seizures, sudden vision loss and suicidal ideation have
+nowhere to be asked. That is register item **A0** and it outranks the rest.
+
+Decision 1 (confirm 10 sections) and Decision 2 (what to do about the 24) are
+both in `docs/clinical/annex1-link-validation-pack.md`, which also marks three
+of the ten proposals as weak and says to start there.
 
 Sources deliberately **not** used, and why:
 
