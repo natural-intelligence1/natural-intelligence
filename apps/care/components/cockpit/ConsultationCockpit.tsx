@@ -47,7 +47,7 @@
 //   · The pilot banner collapses. Its truth is unchanged and still visible —
 //     it is a summary line that opens, not a paragraph across the screen.
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   newCaptureState, recordAnswer, recordBranchDetail, reopenBranch,
   markBranchNoLongerRelevant, edgeFor, studentDrafts,
@@ -66,7 +66,16 @@ import {
   type AnnexAnswer, type WeightLossDetail, type V4ReviewOutcome,
   type CaseRole, type CaseTakingActor, type CaseTakingRecord,
 } from '@natural-intelligence/db/cockpit'
+import {
+  newSaveLedger, beginSave, saveSucceeded, saveFailed,
+  completionReadiness, summariseSaveLedger, failedKeys,
+  answerKey, safetyKey, observationKey, transitionKey,
+  type SaveLedger,
+} from '@natural-intelligence/db/careRecord'
 import type { V2Provenance } from '@natural-intelligence/db/intakeV2'
+import type {
+  ConsultationCockpitProps, CockpitPersistence, SaveOutcome,
+} from './cockpitProps'
 import { C, F, Z, eyebrow } from './cockpitTokens'
 import { CockpitHeader, SectionTabs, CockpitFooter, type SectionTab } from './CockpitChrome'
 import { GuidePane, type GuideGeneratedItem } from './GuidePane'
@@ -74,39 +83,45 @@ import { CapturePane } from './CapturePane'
 import { NodeDetailsDrawer } from './NodeDetailsDrawer'
 import { FinishConsultation } from './FinishConsultation'
 
-// FICTIONAL EXAMPLE DATA — replaced with real data at runtime.
+// THE FICTION USED TO LIVE HERE.
 //
-// Three actors, one per case role, so the two completion paths the Founder
-// specified can both be seen. In production the case role comes from
-// case_team_roles.team_role for the signed-in practitioner on this case; it
-// is never chosen in the interface.
-const ACTORS: Record<CaseRole, CaseTakingActor> = {
-  lead: {
-    actor: { id: 'prac-lead', displayName: 'Amara Okafor', role: 'practitioner' },
-    caseRole: 'lead',
-  },
-  care_team: {
-    actor: { id: 'prac-1', displayName: 'Elin Marsh', role: 'practitioner' },
-    caseRole: 'care_team',
-  },
-  student: {
-    actor: { id: 'stu-1', displayName: 'T. Reyes', role: 'student', supervisorId: 'prac-lead' },
-    caseRole: 'student',
-  },
-}
-
-const LEAD_NAME = ACTORS.lead.actor.displayName
-const CLIENT_LINE = 'Rosa Penhallow · 47'
-const WORK_REFERENCE = 'NI-W-0217'
+// Three invented practitioners in a const, an invented client line, and a
+// button to choose which practitioner you were. All of it honest while the
+// screen said nothing was saved, and all of it unacceptable now that this
+// component writes to a clinical record.
+//
+// It did not get deleted — a synthetic preview is genuinely useful for seeing
+// both completion paths from the start. It moved OUT, into something a caller
+// supplies: see cockpitProps.ts. The operational workspace supplies none of
+// it, so on that screen the role selector is not hidden or disabled. It is
+// absent, because there is no prop that would create it.
 
 const now = () => new Date().toISOString()
 
-export function ConsultationCockpit({ caseId }: { caseId: string }) {
+export function ConsultationCockpit({
+  subject, initial, persistence, preview,
+}: ConsultationCockpitProps) {
+  const { caseId } = subject
   const [section, setSection] = useState<PilotSectionId>('digestion')
-  const [state, setState] = useState<CaptureState>(() => newCaptureState(caseId))
-  // Review-only. In production this is read from case_team_roles, not chosen.
-  const [caseRole, setCaseRole] = useState<CaseRole>('care_team')
-  const [takingRecord, setTakingRecord] = useState<CaseTakingRecord>(() => newCaseTakingRecord(caseId))
+
+  // Seeded from the DATABASE, not from an empty state. A practitioner who
+  // refreshes, signs out and comes back finds the consultation as they left
+  // it, because the page re-read it on the server before this rendered.
+  const [state, setState] = useState<CaptureState>(() => initial.capture)
+
+  // The role the practitioner ACTUALLY holds, read from case_team_roles on
+  // the server. `preview` is the only thing that can change it, and the
+  // operational page passes no preview — so there is no selector there.
+  const [previewRole, setPreviewRole] = useState<CaseRole>(subject.takingActor.caseRole)
+  const caseRole: CaseRole = preview ? previewRole : subject.takingActor.caseRole
+
+  const [takingRecord, setTakingRecord] = useState<CaseTakingRecord>(
+    () => initial.record ?? newCaseTakingRecord(caseId))
+
+  // What the database has ACKNOWLEDGED. Holds no clinical content.
+  const [ledger, setLedger] = useState<SaveLedger>(() => newSaveLedger())
+  const [submitting, setSubmitting] = useState(false)
+  const obsSeq = useRef(0)
   const [pilotOpen, setPilotOpen] = useState(false)
   const [reviewMode, setReviewMode] = useState(false)
   const [focusQuestionId, setFocus] = useState<string | null>(null)
@@ -118,7 +133,8 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
   const [outcomes, setOutcomes] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<string | null>(null)
 
-  const takingActor = ACTORS[caseRole]
+  const takingActor = preview ? preview.actors[caseRole] : subject.takingActor
+  const leadName = preview ? preview.leadName : subject.leadName
   const actor = takingActor.actor
   const asStudent = caseRole === 'student'
   const questions = useMemo(() => pilotQuestions(section), [section])
@@ -229,6 +245,65 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
   // The way forward is not hidden: the Lead's completion action in that state
   // is "Amend — creates a new version", which reopens the record as the next
   // revision and leaves the signed one untouched.
+  // ── PERSISTENCE ──────────────────────────────────────────────────────────
+  //
+  // Optimistic about what it SHOWS, never about what it CLAIMS IS SAVED. The
+  // local update happens first so typing is not gated on a round trip; the
+  // ledger then records whether the write actually landed, and a failure is
+  // visible and retryable rather than hidden behind an answer that looks
+  // recorded.
+  //
+  // A failed answer is NOT withdrawn from the screen. Doing that would throw
+  // away something a client just said, which is the data loss this exists to
+  // prevent.
+  const run = useCallback(async (
+    key: string, write: (p: CockpitPersistence) => Promise<SaveOutcome>,
+  ) => {
+    if (!persistence) return      // preview: nothing to write to, and it says so
+    setLedger((l) => beginSave(l, key))
+    try {
+      const r = await write(persistence)
+      setLedger((l) => (r.ok ? saveSucceeded(l, key) : saveFailed(l, key, r.message)))
+      if (!r.ok) setToast(`Not saved: ${r.message}`)
+    } catch (e) {
+      // A thrown error is still a failed write. Swallowing it here would be
+      // the silent loss the ledger exists to make impossible.
+      const message = e instanceof Error ? e.message : 'The save did not complete.'
+      setLedger((l) => saveFailed(l, key, message))
+      setToast(`Not saved: ${message}`)
+    }
+  }, [persistence])
+
+  const readiness = completionReadiness(ledger)
+  const unsaved = failedKeys(ledger)
+
+  /**
+   * Retry every failed write, from what is ON SCREEN.
+   *
+   * Deliberately NOT from a queue of saved payloads. A queue would be a
+   * second copy of the clinical content, able to drift from what the
+   * practitioner is looking at; re-reading the visible state means the retry
+   * sends exactly what they can see, which is the thing they would vouch for.
+   */
+  const retryUnsaved = useCallback(async () => {
+    for (const key of failedKeys(ledger)) {
+      if (key.startsWith('answer:')) {
+        const questionId = key.slice('answer:'.length)
+        const a = state.answers[questionId]
+        if (a) await run(key, (pr) => pr.saveAnswer(questionId, a.value, section))
+      } else if (key.startsWith('safety:')) {
+        const num = Number(key.slice('safety:'.length))
+        const node = safetyNodes.find((x) => x.ruleNumber === num)
+        const given = node ? nodeAnswers[node.ruleId]?.answer : undefined
+        if (node && given) {
+          await run(key, (pr) => pr.saveSafetyAnswer(num, node.approvedQuestion, given))
+        }
+      }
+      // A failed TRANSITION is not retried silently: the practitioner presses
+      // the completion action again, having read why it refused.
+    }
+  }, [ledger, state.answers, safetyNodes, nodeAnswers, section, run])
+
   const frozen = !isEditable(takingRecord.state)
 
   const refuseIfFrozen = (): boolean => {
@@ -240,12 +315,23 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
   const onAnswer = (questionId: string, value: unknown, provenance: V2Provenance) => {
     if (refuseIfFrozen()) return
     if (!can(actor, 'capture_client_answer').allowed) return
+    // Shown first, so typing is not gated on a round trip. Claimed as saved
+    // only when the database says so — see the ledger.
     setState((s) => recordAnswer(s, { questionId, value, provenance, at: now(), actor }))
+    void run(answerKey(questionId), (pr) => pr.saveAnswer(questionId, value, section))
   }
 
   const onNodeAnswer = (ruleId: string, answer: AnnexAnswer) => {
     if (refuseIfFrozen()) return
     if (!can(actor, 'ask_safety_question').allowed) return
+    // The stored row carries the approved question VERBATIM and the moment it
+    // was put. Both matter: 0066 requires asked_at, and without it an absent
+    // row could not mean "not asked" rather than "nothing found".
+    const node = safetyNodes.find((x) => x.ruleId === ruleId)
+    if (node) {
+      void run(safetyKey(node.ruleNumber), (pr) =>
+        pr.saveSafetyAnswer(node.ruleNumber, node.approvedQuestion, answer))
+    }
     setNodeAnswers((prev) => ({
       ...prev,
       [ruleId]: {
@@ -313,7 +399,23 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
   const capturedCount = Object.keys(state.answers).length
   const offer = completionOffer(takingActor, takingRecord.state, openReviews)
 
-  const onPrimary = () => {
+  const onPrimary = async () => {
+    // DUPLICATE SUBMISSION. Two guards, because they fail differently: this
+    // one stops a second click reaching the server at all, and the server's
+    // own transition is conditional on the state the decision was made
+    // against, so a request that does arrive twice is refused by the
+    // database rather than applied twice.
+    if (submitting) return
+
+    // A record cannot be handed on while a write is outstanding. Submitting
+    // one whose answers never landed would give the Lead a record that is not
+    // the one the practitioner saw; signing it would put a name to content
+    // the database does not hold.
+    if (!readiness.ready && readiness.reason) {
+      setToast(readiness.reason)
+      return
+    }
+
     const result = applyCompletion(offer.action, {
       record: takingRecord,
       actor: takingActor,
@@ -325,6 +427,31 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
     if (!result.ok) {
       setToast(result.message)
       return
+    }
+
+    // The local record moves only after the server agrees, except for 'amend',
+    // which starts a new local revision and has no server step yet.
+    if (persistence && offer.action !== 'amend') {
+      setSubmitting(true)
+      try {
+        const sent: SaveOutcome = offer.action === 'sign_off'
+          // THE CANONICAL PATH. Not a local state change dressed up as one:
+          // the action delegates to signOffCaseTakingSession, which runs the
+          // authority guard and writes conditionally on the revision.
+          ? await persistence.sign()
+          : await persistence.move(
+              takingRecord.state as 'in_progress' | 'submitted_to_lead' | 'lead_review',
+              offer.action === 'submit_to_lead' ? 'submitted_to_lead' : 'ready_for_sign_off')
+
+        if (!sent.ok) {
+          setLedger((l) => saveFailed(l, transitionKey(), sent.message))
+          setToast(`Not completed: ${sent.message}`)
+          return                       // the local record is NOT advanced
+        }
+        setLedger((l) => saveSucceeded(l, transitionKey()))
+      } finally {
+        setSubmitting(false)
+      }
     }
 
     setTakingRecord(result.record)
@@ -343,7 +470,7 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
 
     switch (offer.action) {
       case 'submit_to_lead':
-        setToast(`Submitted to ${LEAD_NAME}. Nothing was closed; you can still add to the record.${openNote}`)
+        setToast(`Submitted to ${leadName ?? 'the Lead'}. Nothing was closed; you can still add to the record.${openNote}`)
         break
       case 'mark_ready_for_sign_off':
         setToast(`Ready for your sign-off.${openNote}`)
@@ -372,20 +499,27 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
       fontFamily: 'var(--font-dm-sans), system-ui, sans-serif',
     }}>
       <CockpitHeader
-        clientLine={CLIENT_LINE}
+        clientLine={subject.clientLine}
         contextLine={[
-          'Synthetic case',
+          persistence ? null : 'Synthetic case',
           actor.displayName,
-          asStudent ? `supervised by ${LEAD_NAME}` : null,
+          asStudent && leadName ? `supervised by ${leadName}` : null,
           CASE_TAKING_STATE_LABELS[takingRecord.state],
           takingRecord.revision > 1 ? `revision ${takingRecord.revision}` : null,
         ].filter(Boolean).join(' · ')}
         rolePill={roleLabel(takingActor)}
         timer={timer}
         now={clock}
-        /* The honest state: no mapping is approved and there is no
-           practitioner draft store, so capture lives in this page. */
-        saveState="in_session_only"
+        /* Four states, and the difference between them is the whole point.
+           Without persistence it is still "held in this session only", which
+           was the only honest answer this component could give before today.
+           With it, "Saved" is earned rather than asserted. */
+        saveState={
+          !persistence ? 'in_session_only'
+            : readiness.failed > 0 ? 'error'
+              : readiness.saving > 0 ? 'saving'
+                : 'saved'
+        }
         timerAction={
           timer.state === 'not_started'
             ? { label: 'Start consultation', onClick: () => setTimer((t) => startTimer(t, now())) }
@@ -430,9 +564,13 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
             display: 'inline-block', transform: pilotOpen ? 'rotate(90deg)' : 'none',
             transition: 'transform .15s', fontSize: '9px',
           }}>▶</span>
-          <strong style={{ fontWeight: 600 }}>Pilot · nothing is saved.</strong>
+          <strong style={{ fontWeight: 600 }}>
+            {persistence ? 'Pilot scope · saved to the case record.' : 'Pilot · nothing is saved.'}
+          </strong>
           <span>
-            {mapping.approved} of {mapping.total} mappings approved · fictional case · no real client data
+            {persistence
+              ? `${mapping.approved} of ${mapping.total} question mappings approved · three streams · real case record`
+              : `${mapping.approved} of ${mapping.total} mappings approved · fictional case · no real client data`}
           </span>
           <span style={{ textDecoration: 'underline' }}>{pilotOpen ? 'Less' : 'Why'}</span>
         </button>
@@ -440,23 +578,47 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
         {pilotOpen && (
           <div style={{ marginTop: '7px', paddingTop: '7px', borderTop: `1px solid ${C.gold}`, maxWidth: '980px' }}>
             <p style={{ margin: '0 0 7px' }}>
-              {mapping.approved} of {mapping.total} Question → Concept + variant → Field mappings are
-              approved, so no answer reaches the canonical record. There is also no practitioner
-              draft store: capture is held in this page and is lost on reload. Safety wording is
-              loaded from {ANNEX_1_STATUS.source} ({ANNEX_1_STATUS.validationStatus}).
+              {persistence ? (
+                <>
+                  Answers, observations and safety entries are written to the case record as
+                  the signed-in practitioner, and survive a refresh or a new sign-in because
+                  this page re-reads them from the database. What remains limited is SCOPE:
+                  only {mapping.approved} of {mapping.total} Question → Concept + variant →
+                  Field mappings are approved, so the three streams below are what can be
+                  asked — not the whole health form. Safety wording is loaded from{' '}
+                  {ANNEX_1_STATUS.source} ({ANNEX_1_STATUS.validationStatus}).
+                </>
+              ) : (
+                <>
+                  {mapping.approved} of {mapping.total} Question → Concept + variant → Field
+                  mappings are approved. This is the synthetic preview: it has no write path
+                  at all, so capture is held in this page and is lost on reload. Safety
+                  wording is loaded from {ANNEX_1_STATUS.source} ({ANNEX_1_STATUS.validationStatus}).
+                </>
+              )}
             </p>
 
-            {/* REVIEW SCAFFOLDING, not a product control. In production the
-                case role is read from case_team_roles for the signed-in
-                practitioner; nobody picks it. It lives inside the pilot
-                details precisely so it cannot read as a product mode. */}
+            {/* THE ROLE SELECTOR, AND WHY IT IS BEHIND `preview`.
+
+                It used to render always, which was tolerable while nothing
+                persisted: picking a role changed only what this page showed
+                itself. The moment the Cockpit writes, a control that changes
+                the authority the interface believes it has is the browser
+                deciding clinical authority — so it now exists only when a
+                caller supplies a synthetic cast, and the operational
+                workspace supplies none.
+
+                It is also not merely cosmetic protection: the server actions
+                take no role parameter at all, so even this preview cannot
+                send one anywhere. The database decides. */}
+            {preview && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap' }}>
               <span style={{ ...eyebrow(C.goldInk, 11), marginRight: '2px' }}>Review as</span>
               {(['lead', 'care_team', 'student'] as CaseRole[]).map((r) => (
                 <button
                   key={r}
                   type="button"
-                  onClick={() => { setCaseRole(r); setTakingRecord(newCaseTakingRecord(caseId)) }}
+                  onClick={() => { setPreviewRole(r); setTakingRecord(newCaseTakingRecord(caseId)) }}
                   aria-pressed={caseRole === r}
                   style={{
                     all: 'unset', cursor: 'pointer', font: `500 11.5px ${F.ui}`,
@@ -465,16 +627,47 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
                     color: C.goldInk, borderRadius: '999px', padding: '3px 10px',
                   }}
                 >
-                  {roleLabel(ACTORS[r])}
+                  {roleLabel(preview.actors[r])}
                 </button>
               ))}
               <span style={{ fontSize: '11px', opacity: 0.85 }}>
                 Switching resets the case-taking state so each completion path can be seen from the start.
               </span>
             </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* NOT SAVED. The one thing this interface must never be quiet about.
+          It names the count, says the work is still there, and offers the
+          retry — rather than a spinner that leaves the practitioner guessing
+          whether what they can see is in the record. */}
+      {unsaved.length > 0 && (
+        <div role="alert" style={{
+          flex: '0 0 auto', padding: '9px 16px', background: '#FBEAE7',
+          borderBottom: `1px solid ${C.oxblood}`, color: C.oxblood,
+          font: `500 12.5px ${F.ui}`, display: 'flex', alignItems: 'center',
+          gap: '10px', flexWrap: 'wrap',
+        }}>
+          <strong style={{ fontWeight: 600 }}>{summariseSaveLedger(ledger)}</strong>
+          <span style={{ opacity: 0.9 }}>
+            Nothing you entered has been discarded — it is still on screen. Until these are
+            saved the record cannot be handed on or signed.
+          </span>
+          <button
+            type="button"
+            onClick={() => { void retryUnsaved() }}
+            style={{
+              all: 'unset', cursor: 'pointer', font: `600 12px ${F.ui}`,
+              border: `1px solid ${C.oxblood}`, borderRadius: '999px',
+              padding: '3px 11px', color: C.oxblood,
+            }}
+          >
+            Retry {unsaved.length === 1 ? 'it' : 'these'}
+          </button>
+        </div>
+      )}
 
       {/* Signed off — read-only, said once and plainly. Not an error state:
           this is what sign-off is for, and the way on is in the footer. */}
@@ -532,7 +725,7 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
           reviewMode={reviewMode}
           focusQuestionId={activeQuestionId}
           attributionNote={asStudent
-            ? `All entries attributed to ${actor.displayName}, supervised by ${LEAD_NAME}`
+            ? `All entries attributed to ${actor.displayName}, supervised by ${leadName ?? 'the Lead'}`
             : null}
           edgeFor={edgeFor}
           onFocus={setFocus}
@@ -585,7 +778,7 @@ export function ConsultationCockpit({ caseId }: { caseId: string }) {
           timer={timer}
           now={clock}
           practitionerName={actor.displayName}
-          workReference={WORK_REFERENCE}
+          workReference={subject.workReference ?? '—'}
           caseId={caseId}
           onBack={() => setFinishing(false)}
           onFinish={(reason) => {

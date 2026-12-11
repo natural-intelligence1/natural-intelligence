@@ -375,14 +375,15 @@ describe('reading back', () => {
       { id: 'a', sessionId: SESSION, entryKind: 'safety', entryId: 'e1',
         questionId: 'safety.universal.annex1.item1', sectionId: null,
         annexRuleId: '1', value: { answer: 'YES', questionAsked: 'chest pain' },
-        provenance: 'client_reported', askedAt: AT, updatedBy: PT, revision: 1 },
+        provenance: 'client_reported', askedAt: AT, updatedBy: PT,
+        updatedAt: AT, revision: 1 },
       // An ordinary answer is not a safety record, and neither is a safety row
       // with no moment — the database cannot store one, and a reader that
       // accepted it would be inventing a finding.
       { id: 'b', sessionId: SESSION, entryKind: 'answer', entryId: 'e2',
         questionId: 'v2.sleep.hours', sectionId: 'sleep', annexRuleId: null,
         value: '6-7', provenance: 'client_reported', askedAt: null,
-        updatedBy: PT, revision: 1 },
+        updatedBy: PT, updatedAt: AT, revision: 1 },
     ])
     expect(records).toHaveLength(1)
     expect(records[0]).toMatchObject({

@@ -256,7 +256,26 @@ export async function signOffConsultation(caseId: string): Promise<
   if (!open.ok) return refuse(open.code)
   if (!open.value) return refuse('no_open_session')
 
-  const outcome = await signOffCaseTakingSession(supabase, {
+  // THE CAST, AND WHY IT IS SOUND RATHER THAN CONVENIENT.
+  //
+  // SignOffClient is deliberately narrow — the canonical module says so: it
+  // takes the smallest surface it needs instead of SupabaseClient<Database>,
+  // so its own tests can stub it. It models the chain as ONE self-returning
+  // type carrying update, select, eq, is, limit and then.
+  //
+  // The real client is not structurally assignable to that, because .from()
+  // returns a builder that does not yet have .eq() — those appear only after
+  // .update() or .select(). The USAGE is nonetheless exactly what supabase-js
+  // supports: the canonical path calls
+  //   .from(t).update({...}).eq(...).is(...).select(...)
+  // and the role resolver calls .from(t).select(...).eq(...).is(...).limit(),
+  // both valid. So the mismatch is in the type being flatter than the real
+  // chain, not in the calls being wrong.
+  //
+  // Widening SignOffClient to match would be the better fix and it belongs in
+  // the canonical signing module with its own verification, not in a call
+  // site reaching for it. Recorded in the ledger rather than left silent.
+  const outcome = await signOffCaseTakingSession(supabase as unknown as Parameters<typeof signOffCaseTakingSession>[0], {
     actor: { practitionerId: who.practitionerId, role: 'practitioner' },
     // Equal to the actor by construction. The guard refuses them differing,
     // so this cannot be used to sign in someone else's name.

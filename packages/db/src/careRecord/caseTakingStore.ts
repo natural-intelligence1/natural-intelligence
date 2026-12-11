@@ -129,6 +129,8 @@ export interface CaseTakingEntryRow {
   provenance: V2Provenance | null
   askedAt: string | null
   updatedBy: string
+  /** When this entry last changed. The projection orders a replay by it. */
+  updatedAt: string | null
   revision: number
 }
 
@@ -209,6 +211,7 @@ function toEntry(r: any): CaseTakingEntryRow {
     provenance: r.provenance ?? null,
     askedAt: r.asked_at ?? null,
     updatedBy: r.updated_by,
+    updatedAt: r.updated_at ?? null,
     revision: r.revision,
   }
 }
