@@ -111,3 +111,9 @@ export * from './studentMode'
 export * from './worklog'
 export * from './synopsisContribution'
 export * from './reviewOutcomes'
+
+// Annex 1 in full (37 approved red-flag rules) and Annex 2 (NI case-taking
+// guidance). Faithfully extracted approved clinical content — see each file's
+// header for provenance and for what is deliberately NOT wired yet.
+export * from './annex1Catalogue'
+export * from './annex2Guidance'
