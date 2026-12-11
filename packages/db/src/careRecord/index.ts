@@ -55,3 +55,5 @@ export { loadCaseWorkspaceHeader, refusalMessage } from './caseWorkspace'
 export type { CaseWorkspaceHeader, CaseWorkspaceResult, CaseAccessRefusal } from './caseWorkspace'
 export { loadCaseOverviewFacts } from './caseWorkspace'
 export type { CaseOverviewFacts, OutstandingWorkItem, CaseConcern } from './caseWorkspace'
+
+export * from './careSpine'
