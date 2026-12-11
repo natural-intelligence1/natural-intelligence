@@ -5,7 +5,7 @@
 session that loses its context recovers the actual approved position from the
 repository rather than reconstructing it from memory.
 
-Updated: 2026-12-11.
+Updated: 2026-12-11 (second update — care spine, safety layer, 0076 verification).
 
 ---
 
@@ -19,7 +19,8 @@ Updated: 2026-12-11.
 | `testing_mode.enabled` | **false**, and `changed_by` still null — never once activated |
 | `testing_mode.activation_allowed` | **false** — the hold, closed |
 | Production clinical data | 10 profiles, 5 practitioners, 3 cases (all `is_test_data`), **0** case-team roles, **0** care links, 0 case-taking sessions, 0 signatures |
-| Working branch | `release/care-spine-sprint1`, **unpushed** |
+| Working branch | `release/care-spine-sprint1` at `a174d11`, 13 commits, **unpushed** |
+| Verification | 1576 db tests, four type-checks, all three production builds |
 
 Verified by direct query on 2026-12-11, unchanged from the WP3 close.
 
@@ -32,7 +33,7 @@ Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0075 (55 files on main).
 | 0055 | **quarantined** | in `supabase/deferred/`, not in `supabase/migrations/` |
 | 0061 | **frozen** | protocol signing; never on main |
 | 0062 | **frozen** | client case-event authorship; never on main. Superseded — see 0076 |
-| 0076 | **written, NOT applied** | the authorised 0062 replacement, awaiting authorisation |
+| 0076 | **written and VERIFIED, NOT applied** | the authorised 0062 replacement. 35/35 on real PostgreSQL 17.6 across the eight properties §3 named; 34 PGlite behavioural tests retained. Awaiting authorisation |
 
 **0076 scope, for authorisation.** Additive to `case_events`: `actor_user_id`
 (FK to profiles, ON DELETE SET NULL), `actor_capacity` (client / practitioner /
@@ -55,10 +56,10 @@ service. §4 of the continuation brief asks for exactly one of these.
 
 | # | Dependency | Blocks | Consequence of deferral |
 |---|---|---|---|
-| A0 | **Annex 1 reach — 16 immediate-notice red flags the intake cannot ask** | any client care journey being called complete | The intake has 3 sections against Annex 1's 9 body systems. 24 of 37 approved rules have no section at all; 16 of those must notice at the point of answer (chest pain to the arm, fit, sudden vision loss, cauda equina signs, thoughts of ending one's life). Approved wording exists and is in the code — there is nowhere to ask it. Measured by `summariseAnnex1Reach()`; three routes in the validation pack |
+| A0 | ~~Annex 1 reach — 16 immediate-notice red flags the intake cannot ask~~ **RESOLVED in the domain layer** | — | The Universal Clinical Safety Layer asks all 24 previously unreachable rules independently of body system, with approved wording and approved CV06 notices, and the practitioner view is live. **No longer a Founder decision.** What remains is the client-facing block UI — see C5 — which needs no authorisation. Until it exists every rule reads "Not asked", which the Safety page states in as many words rather than implying a negative finding |
 | A1 | **Authorise migration 0076** | Sprint 5 feedback loop; client-reported observations | The client has no way to record anything between reviews. The workspace must tell the practitioner that clients cannot yet report, rather than showing an empty list that implies they said nothing |
 | A2 | **Lift the activation hold** — needs its own migration; by design no application path can reach `activation_allowed` | Sprint 6 Phase A in Production | Synthetic walkthroughs stay local only. Does **not** block local verification |
-| A3 | **Clinical validation of any new mapping** | wiring Annex 1's 34 unwired rules to questions | Approved wording is present but unreachable by a client. See §4 |
+| A3 | **Eleven placement decisions** — `docs/clinical/annex1-link-validation-pack.md` | moving 10 rules into their own body-system sections | All eleven are about WHERE a question sits; **none reopens clinical wording**, which closed 3 October 2026. Three are flagged weak and a "no" is expected. Deferring costs nothing in safety terms: each affected rule is already reachable through the universal block, which is the safer of the two placements |
 | A4 | Lift or formally supersede **frozen 0061** | Sprint 4 Protocol work | Protocol architecture stays frozen |
 
 ### B — Access and credential dependencies (cannot be resolved from this session)
@@ -73,10 +74,12 @@ service. §4 of the continuation brief asks for exactly one of these.
 
 | # | Item | State |
 |---|---|---|
-| C1 | Wire Annex 1's 34 approved rules to intake questions | wording extracted and available; linking needs A3 |
+| C1 | Wire Annex 1's 34 approved rules to intake questions | 24 now reached by the universal safety layer; the remaining 10 await A3 |
 | C2 | Wire Annex 2 guidance into the Cockpit guidance pane | content available, `wiringStatus: 'available_not_yet_wired'` |
 | C3 | Case-taking session against Tree Khan's case | workspace reads real records and is gated; no session exists yet |
 | C4 | `load_test_cast` account creation | idempotent in the app, atomic in SQL; unreachable until B1 |
+| C5 | **Client-facing universal safety block UI** | the one remaining safety gap. Domain layer complete and tested (40 tests); no client surface presents the questions yet. Needs no authorisation |
+| C6 | Case-taking session persistence through 0066 | migration applied to Production since 2026-11-07; the Cockpit still does not write through it — live and dormant |
 
 ### D — Not blocking, recorded so it is not rediscovered
 
@@ -89,6 +92,44 @@ service. §4 of the continuation brief asks for exactly one of these.
   attributed row. A clean fix needs its own migration.
 - Local `next build` hits an intermittent `next/font` fetch failure. Reproduces
   on main, so it predates this work and is environmental. Vercel builds clean.
+  All three apps built clean locally on 2026-12-11, so it is intermittent
+  rather than persistent.
+- **`pnpm type-check` does not cover the care app's route files.** `tsc --noEmit`
+  passed twice on `(workspace)/safety/page.tsx` while `next build` refused it —
+  once for a field that does not exist, once for a property on the wrong type.
+  Treat `next build` as the only real check for app routes, not tsc.
+- `chainSchema.mjs`'s `PRODUCTION_RLS` block called itself "copied verbatim from
+  the live catalogue" and omitted `client_cases_member_select`, which Production
+  has. Fixed at source; it had made a legitimate client write look broken.
+
+## 3a. The care spine — the ten steps
+
+`packages/db/src/careRecord/careSpine.ts` names each of the ten steps §4 of
+the brief listed, says which EXISTING function owns it, and composes them into
+one walk. It reimplements nothing and performs no write.
+
+**Two routes, both walked, 24/24 synthetic:**
+
+| Route | Path |
+|---|---|
+| `handover` | a case taker conducts → `submitted_to_lead` → `lead_review` → `signed_off` |
+| `lead_conducted` | the Lead conducts → `ready_for_sign_off` → `signed_off` |
+
+A Lead cannot hand over to themselves: `submitToLead` refuses `isLead`
+outright. An earlier draft forced submit-then-review-then-mark-ready and the
+state machine correctly refused it. The modules were right; the spine was wrong.
+
+Signing goes through `authoriseCaseTakingSignOff` and nothing else. No
+superseded signing function from the recovered branch is imported, and a test
+pins the guard version that ran.
+
+The walk stops at the first step that does not complete and reports the owning
+module's own refusal code. Seven break cases are covered, including that an
+unreadable case role must stay distinct from a known absence.
+
+`openSafetyReviews` travels from `safetyBlockStatus` into every transition, so
+a submission is never unaware of an outstanding red flag, and the count lands
+in the record's event history.
 
 ## 4. Clinical content position
 
