@@ -79,7 +79,8 @@ service. §4 of the continuation brief asks for exactly one of these.
 | C3 | Case-taking session against Tree Khan's case | workspace reads real records and is gated; no session exists yet |
 | C4 | `load_test_cast` account creation | idempotent in the app, atomic in SQL; unreachable until B1 |
 | C5 | **Client-facing universal safety block UI** | the one remaining safety gap. Domain layer complete and tested (40 tests); no client surface presents the questions yet. Needs no authorisation |
-| C6 | Case-taking session persistence through 0066 | migration applied to Production since 2026-11-07; the Cockpit still does not write through it — live and dormant |
+| C6 | ~~Case-taking session persistence through 0066~~ **MODULE BUILT AND VERIFIED** | `packages/db/src/careRecord/caseTakingStore.ts`, 11 Dec. Writes as the authenticated practitioner; 22 unit tests on the module's own choices, 23 checks on real PostgreSQL 17.6 with RLS engaged on what the database refuses. **It does not sign** — see D7. What remains is C7: no UI calls it yet |
+| C7 | **Wire a care surface to the persistence module** | the store exists and is proven; nothing in `apps/care` calls it, so the ten-step journey is reachable in code and in tests but not yet through a screen. Needs no authorisation |
 
 ### D — Not blocking, recorded so it is not rediscovered
 
@@ -101,6 +102,58 @@ service. §4 of the continuation brief asks for exactly one of these.
 - `chainSchema.mjs`'s `PRODUCTION_RLS` block called itself "copied verbatim from
   the live catalogue" and omitted `client_cases_member_select`, which Production
   has. Fixed at source; it had made a legitimate client write look broken.
+
+### D7 — Signing stayed where it already was, and an old guard is why
+
+`caseTakingStore.ts` first shipped a `writeSignature()`. It accepted the four
+provenance columns and forced `is_test_output` when an override was used, which
+looked careful and was false: **0070**'s trigger derives all four in the same
+statement and overwrites whatever a caller supplies — so the arguments changed
+nothing while implying this module decides whether a signature is test output.
+
+`caseTakingSignOffPath.structure.test.ts`, written well before this mission,
+failed it immediately. Its rule is "one canonical signing path, no bypass
+helper", and `signOffCaseTakingSession()` already does the job with the
+authority guard proven to run before its write. **The function was deleted
+rather than exempted**, and the signature columns went with it — out of the
+reads and the filters too, not only the writes. Where the module needs to know
+whether a session is signed it asks `state`, which the schema guarantees is the
+same question:
+
+```
+case_taking_signoff_state
+  CHECK ((state = 'signed_off') = (signed_off_at IS NOT NULL))
+```
+
+The guard's second rule — nothing outside the canonical path may name
+`case_taking_sessions` — did need widening, and that is worth the Founder
+knowing about because **a safety guard was changed to admit new code**. It was
+done as a third exemption *kind* with three verification tests of its own,
+matching the two already there, not as a quiet addition to a list. Its
+guarantee is not a regex that recognises a write; the guard's author rejected
+that approach explicitly. It is the CHECK above: a file that never names
+`signed_off_at` cannot supply it, and the constraint makes a signed state
+without it impossible.
+
+### D8 — Four of my expectations were wrong; the database was right each time
+
+- The non-Lead refusal is **not** RLS. 0066 has its own trigger: *"only the
+  active Lead Responsible Practitioner may start a consultation"* — a sentence
+  a practitioner can act on rather than a policy name.
+- Same after signing: *"this session is signed and cannot be changed — create an
+  amendment version instead"*.
+- **The client cannot read the consultation record.** The module's header had
+  claimed the opposite. `can_access_case_care_profile` governs practitioner
+  access to a case, not a client's access to their own; case-taking notes are
+  not a client-visible surface, and nothing should be written assuming they are.
+- The provenance columns come from **0070**, not 0071. With them absent, five
+  signing checks failed — and the two immutability checks after them then
+  *passed a no-op*, a false pass caused by an earlier failure.
+
+One check was **removed rather than fixed**: a non-clinical contributor's
+inability to write. It passed for the wrong reason — seating the coach was
+itself refused, so the write it claimed to test never ran.
+`contributorRole0072.db.test.ts` covers it better in 16 tests.
 
 ## 3a. The care spine — the ten steps
 
