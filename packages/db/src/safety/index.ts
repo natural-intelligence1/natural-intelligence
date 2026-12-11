@@ -7,3 +7,5 @@
 
 export * from './notices'
 export * from './universalSafety'
+
+export * from './annex1Status'
