@@ -117,3 +117,7 @@ export * from './reviewOutcomes'
 // header for provenance and for what is deliberately NOT wired yet.
 export * from './annex1Catalogue'
 export * from './annex2Guidance'
+
+// Annex 1 against the intake's real scope: which approved rules the intake
+// could ask at all. Proposed section mappings are NOT validated content.
+export * from './annex1Coverage'
