@@ -15,6 +15,7 @@
     "./pricing": "./src/pricing/index.ts",
     "./cockpit": "./src/cockpit/index.ts",
     "./cockpit/authority": "./src/cockpit/authority.ts",
+    "./careRecord": "./src/careRecord/index.ts",
     "./practitioners": "./src/practitioners/index.ts",
     "./crt": "./src/crt/index.ts",
     "./personalisation": "./src/personalisation/index.ts",

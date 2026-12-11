@@ -48,3 +48,10 @@ export type {
   CaseEventType, ActorCapacity, ClientUpdateDraft, ClientUpdateResult, StatementCheck,
   SinceLastReviewView, DatedUpdate, SinceLastReview, UpdateKind, UpdateAuthorRole,
 } from './caseUpdates'
+
+// The practitioner case workspace, against live records rather than a fixture.
+// Gate and read are one call on purpose — see the file header.
+export { loadCaseWorkspaceHeader, refusalMessage } from './caseWorkspace'
+export type { CaseWorkspaceHeader, CaseWorkspaceResult, CaseAccessRefusal } from './caseWorkspace'
+export { loadCaseOverviewFacts } from './caseWorkspace'
+export type { CaseOverviewFacts, OutstandingWorkItem, CaseConcern } from './caseWorkspace'
