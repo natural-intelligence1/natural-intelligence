@@ -82,3 +82,32 @@ export type {
   EligibilityEvidence, RoleEligibility, PractitionerRecord,
   PersonCaseRole, PersonDetail, CaseSummary, AuditRow, TestCastMember,
 } from './adminCockpit'
+
+// ─── Consultation Cockpit domain modules ─────────────────────────────────────
+//
+// Brought across from ux/calm-client-and-cockpit for Sprint 1. These are the
+// pilot mapping pack, the digging-edge graph, capture, safety links, guidance,
+// section status, student mode, the worklog and the synopsis contribution —
+// the vocabulary the Case Taking Workspace is built from.
+//
+// NOTHING HERE PERSISTS OR DECIDES CLINICAL AUTHORITY. The authoritative
+// case-taking state machine and the single sign-off write path remain the
+// versions above, which WP1–WP3 hardened; these modules are deliberately not
+// allowed to supersede them.
+//
+// `export *` rather than a transcribed name list: a hand-copied list is how a
+// re-export silently loses a symbol, and the compiler reports a genuine
+// collision here immediately.
+export * from './pilot'
+export * from './mappingPack'
+export * from './annex1'
+export * from './conceptReference'
+export * from './diggingEdges'
+export * from './capture'
+export * from './safetyLinks'
+export * from './guidance'
+export * from './sectionStatus'
+export * from './studentMode'
+export * from './worklog'
+export * from './synopsisContribution'
+export * from './reviewOutcomes'
