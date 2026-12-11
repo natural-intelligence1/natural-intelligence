@@ -1,0 +1,155 @@
+# Master Mission — ledger
+
+**Mission:** NATURAL INTELLIGENCE MASTER MISSION v1.0, 11 December 2026.
+**Purpose of this file:** the durable record the mission's §B4 requires, so a
+session that loses its context recovers the actual approved position from the
+repository rather than reconstructing it from memory.
+
+Updated: 2026-12-11.
+
+---
+
+## 1. Verified baseline
+
+| | |
+|---|---|
+| Canonical main | `1834fe9` |
+| Migration catalogue | **75** — 0073 `20261130002118`, 0074 `20261130033032`, 0075 `20261130033127` |
+| Deployments | web / admin / care all READY on `1834fe9`, `aliasError: null` |
+| `testing_mode.enabled` | **false**, and `changed_by` still null — never once activated |
+| `testing_mode.activation_allowed` | **false** — the hold, closed |
+| Production clinical data | 10 profiles, 5 practitioners, 3 cases (all `is_test_data`), **0** case-team roles, **0** care links, 0 case-taking sessions, 0 signatures |
+| Working branch | `release/care-spine-sprint1`, **unpushed** |
+
+Verified by direct query on 2026-12-11, unchanged from the WP3 close.
+
+## 2. Migration state
+
+Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0075 (55 files on main).
+
+| Number | State | Note |
+|---|---|---|
+| 0055 | **quarantined** | in `supabase/deferred/`, not in `supabase/migrations/` |
+| 0061 | **frozen** | protocol signing; never on main |
+| 0062 | **frozen** | client case-event authorship; never on main. Superseded — see 0076 |
+| 0076 | **written, NOT applied** | the authorised 0062 replacement, awaiting authorisation |
+
+**0076 scope, for authorisation.** Additive to `case_events`: `actor_user_id`
+(FK to profiles, ON DELETE SET NULL), `actor_capacity` (client / practitioner /
+admin_support / system, CHECK), a CHECK that a system event names no human,
+`occurred_at`. One narrow client INSERT policy. An authorship trigger and an
+append-only trigger.
+
+Why it replaces rather than restores 0062: 0062 put its authorship rule in an
+RLS policy only, and the service role bypasses RLS. Proven on real PostgreSQL —
+the same statement, RLS bypassed, no authenticated user: **0062 ACCEPTED,
+0076 REFUSED**. A service-role caller could have written words attributed to a
+client. The rule belongs in a trigger, which every caller meets.
+
+## 3. Consolidated activation-dependency register
+
+Everything that stands between the current position and an operational NI
+service. §4 of the continuation brief asks for exactly one of these.
+
+### A — Reserved decisions (Founder only, per mission §B3)
+
+| # | Dependency | Blocks | Consequence of deferral |
+|---|---|---|---|
+| A1 | **Authorise migration 0076** | Sprint 5 feedback loop; client-reported observations | The client has no way to record anything between reviews. The workspace must tell the practitioner that clients cannot yet report, rather than showing an empty list that implies they said nothing |
+| A2 | **Lift the activation hold** — needs its own migration; by design no application path can reach `activation_allowed` | Sprint 6 Phase A in Production | Synthetic walkthroughs stay local only. Does **not** block local verification |
+| A3 | **Clinical validation of any new mapping** | wiring Annex 1's 34 unwired rules to questions | Approved wording is present but unreachable by a client. See §4 |
+| A4 | Lift or formally supersede **frozen 0061** | Sprint 4 Protocol work | Protocol architecture stays frozen |
+
+### B — Access and credential dependencies (cannot be resolved from this session)
+
+| # | Dependency | Blocks | Workaround in place |
+|---|---|---|---|
+| B1 | Four `ni-test-*` aliases configured and reachable | provisioning the Production test cast | `load_test_cast()` is built, atomic and locally tested; gated on `NI_TEST_CAST_ALIASES_CONFIRMED` and refused in Production regardless |
+| B2 | Five environment flag values — Vercel returns **403** on the env listing | confirming deployed flag state | Flags are read at runtime; behaviour verified locally. Unresolvable without a credential change |
+| B3 | Administrative MFA verified | Sprint 6 Phase B (genuine Founder data) | Not started; Phase B is gated on it |
+
+### C — Engineering work still owned by this session
+
+| # | Item | State |
+|---|---|---|
+| C1 | Wire Annex 1's 34 approved rules to intake questions | wording extracted and available; linking needs A3 |
+| C2 | Wire Annex 2 guidance into the Cockpit guidance pane | content available, `wiringStatus: 'available_not_yet_wired'` |
+| C3 | Case-taking session against Tree Khan's case | workspace reads real records and is gated; no session exists yet |
+| C4 | `load_test_cast` account creation | idempotent in the app, atomic in SQL; unreachable until B1 |
+
+### D — Not blocking, recorded so it is not rediscovered
+
+- `client_cases` has **no practitioner SELECT policy**; `case_team_roles` lets a
+  practitioner read only their own rows. The workspace therefore gates with
+  `can_access_case_care_profile` and then reads as the service role. This is
+  deliberate and tested, not an oversight.
+- `audit_case_team_role_change()` attributes an end to `coalesce(auth.uid(), …)`.
+  Cockpit-ended roles would log unattributed; the action writes a supplementary
+  attributed row. A clean fix needs its own migration.
+- Local `next build` hits an intermittent `next/font` fetch failure. Reproduces
+  on main, so it predates this work and is environmental. Vercel builds clean.
+
+## 4. Clinical content position
+
+**Corrects an earlier entry in this project's own status record,** which said the
+question graph's clinical source "exists only as images/PDFs on G:" and that
+adaptive case taking was blocked on clinical authoring. Both were wrong.
+
+The approved source is **NI Intake V4 — Clinical Validation Reply, 3 October
+2026** — a structured document, clinical validation **CLOSED — APPROVED WITH
+AMENDMENTS**. It contains:
+
+- **Annex 1** — 37 NI-authored red-flag rules, by body system, with approved
+  client wording, the rule that enters review, ask-once linkage and notice
+  timing. *"Client wording is approved as written."*
+- **Annex 2** — NI case-taking guidance, 35 rows across 23 areas of the
+  consultation, with the destination of each.
+- **Annex 3** — reconciliation of the previous NI red-flag sheet to Annex 1:
+  all 36 items map across, 3 thresholds changed, 4 items new, none lost.
+
+So the clinical framework was never unauthored. **Only 3 of Annex 1's 37 rules
+had ever reached the code** (`annex1.ts`: "three supplied for this pilot").
+All 37 are now in `annex1Catalogue.ts` and all 35 guidance rows in
+`annex2Guidance.ts`, classified as previously validated content and faithfully
+extracted — the tables parsed column by column, then checked against the three
+hand-entered rules, where rule 7's question matches character for character.
+
+What remains is **linking**, not authoring: 34 rules carry approved wording and
+no reviewed link reasoning, and every one reports
+`wording_only_not_yet_wired`.
+
+Sources deliberately **not** used, and why:
+
+- The CNM clinic sheets (Digging Questions, Red flags & Referrals, ATMs Prompt
+  Sheet) are teaching notes, not NI-validated content. The Validation Reply
+  instructs that the DQ sheet be **re-worded to match Annex 1**, and that
+  third-party red-flag lists are not used — so adopting them would move NI's
+  wording backwards.
+- The individual case synopses (VR, SW, SK, EJ, TS) are **real people's health
+  records**. Not fixtures, not examples; nothing was taken from them.
+
+Nothing was written to `G:`. Shared clinical folders were read only.
+
+## 5. Sprint position
+
+| Sprint | State |
+|---|---|
+| 0 — Reconcile and accelerate | **complete** |
+| 1 — Complete the care spine | stages 1–3 landed; C3 outstanding |
+| 2 — Longitudinal health memory | 0076 is its prerequisite (A1) |
+| 3 — Intelligence engine and assurance | not started; AI capabilities remain held |
+| 4 — Professional care delivery | blocked on A4 (0061) |
+| 5 — Longitudinal care and progress | blocked on A1 |
+| 6 — Founder and family proof | Phase A local only until A2; Phase B gated on B3 |
+| 7 — Revenue readiness | not started |
+| 8 — Stabilise and prepare for launch | not started |
+
+## 6. Standing constraints (unchanged, and not lifted by any mission)
+
+No unauthorised clinical signing. No fabricated professional evidence. No AI
+impersonation of practitioners. No unapproved clinical AI output to clients. No
+autonomous diagnosis or prescribing. No consent bypass. No service-role
+impersonation. No false audit attribution. No reuse of test overrides for
+genuine clinical care. Never edit or reapply an applied migration; never apply
+in bulk. Preserve the 0055 quarantine and the 0061/0062 freezes. Production
+real health data is never a disposable test fixture.
