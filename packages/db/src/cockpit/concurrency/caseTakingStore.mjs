@@ -35,6 +35,7 @@ import { join } from 'node:path'
 import {
   psql, as, strip, MIGRATIONS, SCAFFOLD, SHIM, PRODUCTION_RLS, FIXTURES,
   PGHOST, PGPORT, PGUSER, PGDATABASE, ADMIN, CLIENT, PT, OTHERP, CASE_T,
+  requireDatabase,
 } from './chainSchema.mjs'
 import { buildCaseTakingSchema } from './caseTakingSchema.mjs'
 
@@ -78,6 +79,11 @@ console.log('─'.repeat(78))
 console.log('0066 case-taking persistence — real PostgreSQL, RLS engaged')
 console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback, disposable)`)
 console.log('─'.repeat(78))
+
+// Refuse to run unless the intended database answers. A missing one used to
+// look like a passing run: psql reports it lowercase, so every statement
+// "succeeded" against nothing and the harness reported a confident finding.
+await requireDatabase('0066 store guarantees')
 
 const build = await buildCaseTakingSchema(psql)
 if (build.failed) { console.error('schema build failed:\n' + build.err); process.exit(1) }

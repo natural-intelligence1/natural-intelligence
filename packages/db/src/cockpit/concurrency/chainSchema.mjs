@@ -43,7 +43,12 @@ export function psql(sql) {
     p.stderr.on('data', (d) => { err += d })
     p.on('error', () => resolve({ rows: [], err: 'psql not found', failed: true }))
     p.on('close', () => {
-      const failing = err.split('\n').filter((l) => /^(ERROR|FATAL|PANIC):/.test(l.trim()))
+      // A CONNECTION failure is also a failure. psql reports it lowercase as
+      // "psql: error: connection to server ... failed", which an
+      // ERROR:/FATAL:/PANIC: filter does not match — so every statement looked
+      // like it had succeeded against a database that was never there.
+      const failing = err.split('\n')
+        .filter((l) => /^(ERROR|FATAL|PANIC):/.test(l.trim()) || /^psql: error:/i.test(l.trim()))
         .join('; ').replace(/^ERROR:\s*/, '')
       resolve({
         rows: out.trim().split('\n').map((l) => l.trim()).filter(Boolean),
@@ -204,3 +209,58 @@ export const FIXTURES = `
   update public.test_eligibility set eligible = false, blockers = '{credential_missing}'
     where practitioner_id = '${OTHERP}';
 `
+
+// ─── Verification integrity ─────────────────────────────────────────────────
+//
+// Three failures used to look exactly like a passing run, and each one cost a
+// false reading that was reported as fact:
+//
+//   * the database was missing, so every statement "succeeded" against nothing
+//   * a fixture insert was refused, so scenarios drew conclusions about
+//     locking from rows that had never been inserted
+//   * a write matched no rows, so a guard appeared to hold when in truth there
+//     was nothing there to guard
+//
+// These three helpers make each of them loud. They belong here, in the module
+// every harness already imports, so none of them can forget.
+
+/**
+ * Refuse to run unless the INTENDED database answers. Never creates it: that
+ * would hide the same mistake behind a convenience.
+ */
+export async function requireDatabase(label = 'harness') {
+  const reach = await psql('select current_database();')
+  const got = reach.rows[0]?.trim()
+  if (reach.failed || got !== PGDATABASE) {
+    console.error(`\n${label}: cannot reach ${PGDATABASE} on ${PGHOST}:${PGPORT}.`)
+    if (reach.err) console.error(`psql said: ${reach.err.split(';')[0].trim()}`)
+    else if (got) console.error(`connected to "${got}" instead — wrong target.`)
+    console.error(`\nStart the server, then create it:\n  pg_ctl -D C:/pg-ni/data -o "-p ${PGPORT}" -l C:/pg-ni/log/pg.log start\n  createdb -h ${PGHOST} -p ${PGPORT} -U ${PGUSER} ${PGDATABASE}\n`)
+    process.exit(2)
+  }
+  return got
+}
+
+/** Set-up that must work. A refused fixture is not a test result. */
+export async function seed(sql, what) {
+  const r = await psql(sql)
+  if (r.failed) {
+    console.error(`\nFIXTURE FAILED — ${what}\n  ${r.err}\n`)
+    console.error('Every scenario after this would report on rows that do not exist.')
+    process.exit(3)
+  }
+  return r
+}
+
+/**
+ * A write whose row count is part of the claim. "No error" is not success
+ * when the statement was supposed to change something: a conditional WHERE
+ * that stopped matching looks identical to a guard working correctly.
+ */
+export function mustAffect(result, expected, what) {
+  const n = Number(String(result.rows[0] ?? '').trim())
+  if (result.failed) return { ok: false, why: `${what}: refused — ${result.err}` }
+  if (!Number.isFinite(n)) return { ok: false, why: `${what}: no row count returned` }
+  if (n !== expected) return { ok: false, why: `${what}: affected ${n} rows, expected ${expected}` }
+  return { ok: true, why: `${what}: ${n} row(s), as expected` }
+}

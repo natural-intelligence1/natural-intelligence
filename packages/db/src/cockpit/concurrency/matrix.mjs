@@ -609,8 +609,22 @@ async function main() {
   const s2 = new Session('S2', conn)
 
   try {
-    const alive = await s1.exec('select version();', 'probe')
-    if (alive.error) { console.error(`\nCannot query the server:\n${alive.error}\n${INSTALL_HELP}`); process.exit(2) }
+    // Confirm WHICH DATABASE answered, not merely that something did. A
+    // missing database kills the psql process, and this harness used to read
+    // that as an unsettled statement and report "no signable session was
+    // created" — which looks like a defect in 0066 rather than a connection
+    // that never opened.
+    const alive = await s1.exec('select version() || \' @ \' || current_database();', 'probe')
+    if (alive.error) {
+      console.error(`\nCannot reach ${PGDATABASE} on ${PGHOST}:${PGPORT}:\n${alive.error}`)
+      console.error(`\n  createdb -h ${PGHOST} -p ${PGPORT} -U ${PGUSER} ${PGDATABASE}\n${INSTALL_HELP}`)
+      process.exit(2)
+    }
+    const answered = String(alive.rows[0] ?? '').split(' @ ').pop()?.trim()
+    if (answered !== PGDATABASE) {
+      console.error(`\nWRONG TARGET: asked for ${PGDATABASE}, got "${answered}". Refusing to report.\n`)
+      process.exit(2)
+    }
     console.log(`server: ${alive.rows[0]?.slice(0, 60)}…`)
 
     console.log('\nbuilding an isolated schema (scaffold + 0071 + 0072)…')

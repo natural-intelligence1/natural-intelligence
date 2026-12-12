@@ -12,7 +12,8 @@
     "obsidian:context": "tsx tools/obsidian-memory/build-context-pack.ts",
     "obsidian:update-state": "tsx tools/obsidian-memory/update-current-state.ts",
     "obsidian:handover": "tsx tools/obsidian-memory/generate-handover.ts",
-    "obsidian:sync": "tsx tools/obsidian-memory/sync.ts"
+    "obsidian:sync": "tsx tools/obsidian-memory/sync.ts",
+    "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.32.1",

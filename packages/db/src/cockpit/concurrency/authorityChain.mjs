@@ -46,6 +46,7 @@ import {
   MIGRATIONS, SCAFFOLD, PGHOST, PGPORT, PGUSER, PGDATABASE,
   ADMIN, CLIENT, PT, OTHERP, OUTSIDER, CASE_T,
   psql, as, strip, SHIM, PRODUCTION_RLS, FIXTURES,
+  requireDatabase,
 } from './chainSchema.mjs'
 
 const WITH_0074 = process.env.NI_APPLY_0074 === '1'
@@ -71,6 +72,11 @@ if (!await new Promise((r) => { probe.on('error', () => r(false)); probe.on('exi
 console.log('WP3 — authority chain under real database enforcement')
 console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback, disposable)`)
 console.log(WITH_0074 ? 'schema: WITH proposed migration 0074' : 'schema: WITHOUT 0074 (baseline)')
+
+// Refuse to run unless the intended database answers. A missing one used to
+// look like a passing run: psql reports it lowercase, so every statement
+// "succeeded" against nothing and the harness reported a confident finding.
+await requireDatabase('WP3 authority chain')
 
 const build = await psql([
   'drop schema if exists public cascade; drop schema if exists auth cascade; create schema public;',

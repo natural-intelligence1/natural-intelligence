@@ -27,6 +27,7 @@ import {
   MIGRATIONS, SCAFFOLD, PGHOST, PGPORT, PGUSER, PGDATABASE,
   ADMIN, CLIENT, PT, OTHERP, OUTSIDER, CASE_T,
   psql, as, strip, SHIM, PRODUCTION_RLS, FIXTURES,
+  requireDatabase,
 } from './chainSchema.mjs'
 
 const ADMIN2 = '00000000-0000-4000-8000-00000000000b'
@@ -64,6 +65,11 @@ if (!await new Promise((r) => { probe.on('error', () => r(false)); probe.on('exi
 
 console.log('WP3 — atomic cast operations and the switch operation')
 console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback, disposable)`)
+
+// Refuse to run unless the intended database answers. A missing one used to
+// look like a passing run: psql reports it lowercase, so every statement
+// "succeeded" against nothing and the harness reported a confident finding.
+await requireDatabase('cast and switch')
 
 const build = await psql([
   'drop schema if exists public cascade; drop schema if exists auth cascade; create schema public;',
