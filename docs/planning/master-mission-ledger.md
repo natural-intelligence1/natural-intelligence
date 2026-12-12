@@ -80,8 +80,10 @@ service. §4 of the continuation brief asks for exactly one of these.
 | C4 | `load_test_cast` account creation | idempotent in the app, atomic in SQL; unreachable until B1 |
 | C5 | **Client-facing universal safety block UI** | the one remaining safety gap. Domain layer complete and tested (40 tests); no client surface presents the questions yet. Needs no authorisation |
 | C6 | ~~Case-taking session persistence through 0066~~ **MODULE BUILT AND VERIFIED** | `packages/db/src/careRecord/caseTakingStore.ts`, 11 Dec. Writes as the authenticated practitioner; 22 unit tests on the module's own choices, 23 checks on real PostgreSQL 17.6 with RLS engaged on what the database refuses. **It does not sign** — see D7. What remains is C7: no UI calls it yet |
-| C7 | **Wire a care surface to the persistence module** — SERVER HALF DONE | `apps/care/app/cases/[caseId]/(workspace)/intake/actions.ts`: gated server actions calling the store, 35 boundary checks, mutation-tested three ways. **What remains is the client half:** `ConsultationCockpit.tsx` and its six panes (2,784 lines) hold every answer in `useState` and still call nothing. Its header says so in as many words. Needs no authorisation |
-| C8 | **`setCaseRole` must leave ConsultationCockpit before it persists** | the pilot lets the viewer pick their own case role client-side. Harmless while nothing persisted; it must not survive the wiring in C7. The actions cannot be told a role, so the hole is closed at the boundary — but the control should go, not merely be ignored |
+| C7 | ~~Wire a care surface to the persistence module~~ **DONE, BOTH HALVES** | Server: gated actions, 42 boundary checks. Client: `ConsultationCockpit.tsx` takes `subject` / `initial` / `persistence` / `preview`; `/cases/[caseId]/intake` is a server component that gates, reads the viewer's role from `case_team_roles`, reads the open consultation and projects it back into domain state — so a refresh, a sign-out or another machine RESUMES. `saveLedger` holds only what the database acknowledged: optimistic about what it shows, never about what it claims is saved. 25 structural rules, each mutation-tested. **Not yet verified through an authenticated browser session** — see D9 |
+| C8 | ~~`setCaseRole` must leave ConsultationCockpit~~ **DONE** | The role selector renders only inside `{preview && ...}`, and the operational page passes no `preview` — so it is absent rather than hidden or disabled. The three invented practitioners, the invented client line and the work reference moved to `/review/cockpit`, which is now guarded by `isDevOnlyEnvironment()` **and** its flag: a flag alone was enough while nothing persisted, and would now put a "review as Lead" control on a production host. The actions still take no role parameter, so even the preview cannot send one anywhere |
+| C9 | ~~Concurrent editing and duplicate submission~~ **PROVEN ON REAL POSTGRESQL** | `caseTakingConcurrency.mjs`, 10/10 and stable over four runs. Two held connections, a statement fired without settling while another acts on the same rows. Duplicate submission asserts AFFECTED ROW COUNTS, not the absence of an error: the second click must change nothing and say so, and the guard is the conditional `WHERE`. Two concurrent sign-offs produce one signature, in the Lead's name |
+| D9 | **Authenticated end-to-end through the browser — NOT DONE, and blocked** | Everything above is proven at the database and the module boundary. Driving the real workspace in a browser needs a signed-in practitioner holding a case-team role on a test case, which needs the four `ni-test-*` aliases (B1) and, in Production, the activation hold (A2). Until then the honest claim is "UI connected and structurally guarded", not "authenticated end-to-end verified". The unauthenticated behaviour (307 to login) is verified |
 
 ### D — Not blocking, recorded so it is not rediscovered
 
@@ -241,6 +243,24 @@ Sources deliberately **not** used, and why:
   records**. Not fixtures, not examples; nothing was taken from them.
 
 Nothing was written to `G:`. Shared clinical folders were read only.
+
+### A harness that reports on nothing
+
+Three harness runs printed confident conclusions from connections that never
+opened, because a missing database makes `psql` say `psql: error: connection
+to server ... failed` — lowercase, not the `ERROR:` prefix their failure
+detectors match. The worst of them was `careLinkDeadlock.mjs` reporting **"the
+deadlock did NOT reproduce, the finding does not stand as described"** about
+0074, a migration already applied to Production: the exact opposite of the
+truth. It now compares `current_database()` with its own `PGDATABASE` and
+exits 2 rather than reporting. The three database names and the whole trap are
+in `packages/db/src/cockpit/concurrency/README.md`.
+
+Separately: `pnpm --filter @natural-intelligence/care` prints "No projects
+matched the filters" and exits zero — the apps are named `care`, `admin`,
+`web`. Every "care typecheck clean" reported from that command had run
+nothing, and it was hiding a real type error on the signing path. Use
+`pnpm type-check` at the root.
 
 ## 5. Sprint position
 
