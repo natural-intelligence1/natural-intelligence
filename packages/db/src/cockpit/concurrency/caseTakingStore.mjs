@@ -36,6 +36,7 @@ import {
   psql, as, strip, MIGRATIONS, SCAFFOLD, SHIM, PRODUCTION_RLS, FIXTURES,
   PGHOST, PGPORT, PGUSER, PGDATABASE, ADMIN, CLIENT, PT, OTHERP, CASE_T,
 } from './chainSchema.mjs'
+import { buildCaseTakingSchema } from './caseTakingSchema.mjs'
 
 let pass = 0, fail = 0
 const results = []
@@ -78,51 +79,7 @@ console.log('0066 case-taking persistence — real PostgreSQL, RLS engaged')
 console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback, disposable)`)
 console.log('─'.repeat(78))
 
-const build = await psql([
-  'drop schema if exists public cascade; drop schema if exists auth cascade; create schema public;',
-  readFileSync(SCAFFOLD, 'utf8'),
-  SHIM,
-  // The scaffold's simplified copy must go, or 0066 cannot create the real one.
-  'drop table if exists public.case_taking_answers cascade;',
-  'drop table if exists public.case_taking_sessions cascade;',
-  strip(join(MIGRATIONS, '0066_case_taking_persistence.sql')),
-  // 0070 adds the four signing provenance columns AND the trigger that derives
-  // them; it depends on 0069, which it reads. Omitting them cost four checks
-  // in the first run of this harness: every signing test failed on "column
-  // override_active_at_signing does not exist", and the two immutability tests
-  // after them then PASSED a no-op, because the signature they assumed had
-  // never landed.
-  // 0069 is NOT applied: it recreates a testing_mode policy the scaffold
-  // already has, and fails on the duplicate. 0070 only needs testing_mode
-  // and client_cases.is_test_data to exist, and the scaffold supplies both,
-  // so the trigger under test reads the same inputs it reads in Production.
-  strip(join(MIGRATIONS, '0070_signature_provenance.sql')),
-  strip(join(MIGRATIONS, '0071_effective_test_authority.sql')),
-  strip(join(MIGRATIONS, '0072_non_clinical_contributor.sql')),
-  strip(join(MIGRATIONS, '0073_authority_withdrawal_serialisation.sql')),
-  PRODUCTION_RLS,
-  // 0066 created its tables after the scaffold's grants ran, so they have
-  // none. Without these every check below fails on "permission denied" — a
-  // refusal for the wrong reason, which proves nothing. That exact fault
-  // produced four false passes in the 0076 harness earlier this release.
-  `grant usage on schema public to authenticated, service_role;
-   grant select, insert, update, delete on public.case_taking_sessions,
-     public.case_taking_answers to authenticated, service_role;`,
-  FIXTURES,
-  // ── Make PT a clinically-roled, linked, consented Lead ──
-  // As the superuser, so RLS does not apply: this is fixture construction, not
-  // a behaviour under test. Order matters — the care-link trigger refuses an
-  // ineligible practitioner, so eligibility comes first.
-  `update public.test_eligibility set eligible = true, blockers = '{}'
-     where practitioner_id = '${PT}';
-   insert into public.client_practitioner_links (client_id, practitioner_id)
-     values ('${CLIENT}','${PT}') on conflict do nothing;
-   insert into public.case_team_roles (case_id, practitioner_id, team_role, assigned_by)
-     values ('${CASE_T}','${PT}','lead','${ADMIN}') on conflict do nothing;
-   insert into public.consent_records
-     (profile_id, consent_type, consented, context_practitioner_id)
-     values ('${CLIENT}','practitioner_access', true, '${PT}');`,
-].join('\n'))
+const build = await buildCaseTakingSchema(psql)
 if (build.failed) { console.error('schema build failed:\n' + build.err); process.exit(1) }
 
 // Confirm we are testing the PRODUCTION shape and not the scaffold's.

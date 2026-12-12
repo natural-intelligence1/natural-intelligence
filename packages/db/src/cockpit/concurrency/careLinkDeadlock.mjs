@@ -209,6 +209,30 @@ if (!await new Promise((r) => { probe.on('error', () => r(false)); probe.on('exi
 console.log('WP3 — Production test-cast architecture check: the care link')
 console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback, disposable)`)
 
+// ── IS THE DATABASE ACTUALLY THERE? ───────────────────────────────────────
+//
+// It must be asked, because the answer is not visible in the output
+// otherwise. A missing database makes psql print "psql: error: connection
+// to server ... failed" — lowercase, and not the "ERROR:" prefix the failure
+// detector below looks for. So every statement "succeeded", the schema built
+// into nothing, both insert rounds returned their defaults, and this harness
+// printed "the deadlock did NOT reproduce. The finding does not stand as
+// described" — about a migration already applied to Production.
+//
+// Creating it here would hide the same mistake. It reports and stops.
+const reach = await psql(`select current_database();`)
+if (reach.failed || reach.out.trim() !== PGDATABASE) {
+  console.error(`\nCannot reach ${PGDATABASE} on ${PGHOST}:${PGPORT}.`)
+  console.error('Create it first:')
+  console.error(`  createdb -h ${PGHOST} -p ${PGPORT} -U ${PGUSER} ${PGDATABASE}`)
+  // A connection failure never reaches reach.err, because the detector above
+  // only keeps lines starting ERROR/FATAL/PANIC and psql writes
+  // "psql: error: connection ... failed". Hence comparing the DATABASE NAME
+  // rather than trusting the failure flag.
+  if (reach.err) console.error(`\npsql said: ${reach.err.trim().split('\n')[0]}`)
+  process.exit(2)
+}
+
 const built = await psql(SCHEMA)
 if (built.failed) { console.error('schema build failed:\n' + built.err); process.exit(1) }
 

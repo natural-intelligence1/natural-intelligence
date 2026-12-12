@@ -78,3 +78,56 @@ It does not prove anything about the application layer above the database, and
 it does not exercise `trg_testing_mode_audit`, which migration 0069 installs
 and the test scaffold stands in for. That trigger is verified directly against
 Production instead.
+
+## Three databases, not one — and a missing one reads as a passing run
+
+The harnesses do not share a database. Each defaults to its own, and
+`chainSchema.mjs` supplies the default only for those that do not override it:
+
+| database | harnesses |
+|---|---|
+| `ni_concurrency` | `matrix.mjs` |
+| `ni_carelink` | `careLinkDeadlock.mjs` |
+| `ni_chain` | everything else — `caseTakingStore`, `caseTakingConcurrency`, `authorityChain`, `castAndSwitch`, `workspaceGate`, `caseEventAuthorship` |
+
+Create all three before a full sweep:
+
+```sh
+createdb -h 127.0.0.1 -p 55432 -U postgres ni_concurrency
+createdb -h 127.0.0.1 -p 55432 -U postgres ni_carelink
+createdb -h 127.0.0.1 -p 55432 -U postgres ni_chain
+```
+
+**Why this is written down.** A missing database does not look like a missing
+database. `psql` reports it as `psql: error: connection to server ... failed`
+— lowercase, and not the `ERROR:`/`FATAL:` prefix the harnesses' failure
+detectors match on. So every statement appears to succeed, the schema builds
+into nothing, each scenario reads empty results, and the harness prints a
+confident conclusion drawn from a connection that never opened.
+
+It cost three false readings in one sitting:
+
+* `matrix.mjs` reported `schema ready` and then `no signable session was
+  created`, which looks like a defect in 0066.
+* `careLinkDeadlock.mjs` reported **"The deadlock did NOT reproduce. The
+  finding does not stand as described"** — about 0074, a migration already
+  applied to Production. The opposite of the truth.
+* The same output appeared again after the server itself had been stopped,
+  because stopping the task that launched `pg_ctl` takes the server with it.
+
+`careLinkDeadlock.mjs` now compares `current_database()` against its own
+`PGDATABASE` and exits 2 rather than reporting. `session.mjs` reports a psql
+that exited as an error rather than an unsettled statement, so `matrix.mjs`
+says it cannot connect instead of waiting. Neither creates the database: that
+would hide the same mistake behind a convenience.
+
+### Starting the server
+
+Do not pipe `pg_ctl start` into anything. A pipe keeps the launcher alive, and
+stopping that task later stops the server too:
+
+```sh
+export PATH="/c/pg-ni/extract/pgsql/bin:$PATH"
+pg_ctl -D C:/pg-ni/data -o "-p 55432" -l C:/pg-ni/log/pg.log start > /c/pg-ni/log/start.out 2>&1
+pg_ctl -D C:/pg-ni/data status
+```

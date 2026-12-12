@@ -122,82 +122,7 @@ deleting the folders. Nothing here touches Production.
 
 // ─── One psql session, held open ─────────────────────────────────────────────
 
-let seq = 0
-
-class Session {
-  constructor(name) {
-    this.name = name
-    this.log = []
-    this.proc = spawn('psql', [
-      '-X', '-q', '-A', '-t', '-F', '|',
-      '-h', PGHOST, '-p', PGPORT, '-U', PGUSER, '-d', PGDATABASE,
-    ], { stdio: ['pipe', 'pipe', 'pipe'] })
-    this.out = ''
-    this.err = ''
-    this.proc.stdout.on('data', (d) => { this.out += d.toString() })
-    this.proc.stderr.on('data', (d) => { this.err += d.toString() })
-    this.exited = new Promise((r) => this.proc.on('exit', r))
-  }
-
-  /** Issue SQL without waiting. Returns a settle function. */
-  fire(sql, label) {
-    const token = `__NI_${++seq}__`
-    const atOut = this.out.length
-    const atErr = this.err.length
-    const started = Date.now()
-    this.log.push(`${stamp()}  ${this.name}  → ${label ?? sql.slice(0, 60)}`)
-    this.proc.stdin.write(`${sql}\n\\echo ${token}\n\\warn ${token}\n`)
-
-    const done = () => this.out.includes(token) && this.err.includes(token)
-
-    return async (timeoutMs = 20000) => {
-      const deadline = Date.now() + timeoutMs
-      while (!done()) {
-        if (Date.now() > deadline) {
-          return { rows: [], error: null, blocked: true, waitedMs: Date.now() - started }
-        }
-        await new Promise((r) => setTimeout(r, 4))
-      }
-      const o = this.out.slice(atOut).split(token)[0]
-      const e = this.err.slice(atErr).split(token)[0]
-      const waitedMs = Date.now() - started
-      this.log.push(`${stamp()}  ${this.name}  ← returned after ${waitedMs}ms`)
-
-      // psql writes NOTICE and WARNING to stderr too. Treating every byte of
-      // stderr as a failure would have scored a routine `drop ... cascade`
-      // notice as a broken schema build.
-      const failing = e
-        .split('\n')
-        .filter((l) => /^(ERROR|FATAL|PANIC):/.test(l.trim()))
-        .join('\n')
-        .trim()
-
-      return {
-        rows: o.split('\n').map((l) => l.trim()).filter(Boolean),
-        error: failing || null,
-        notices: e.trim() || null,
-        blocked: false,
-        waitedMs,
-      }
-    }
-  }
-
-  async exec(sql, label) {
-    const settle = this.fire(sql, label)
-    return settle()
-  }
-
-  /** Is the fired statement still waiting after `ms`? null means yes. */
-  async stillBlocked(settle, ms = 900) {
-    const r = await settle(ms)
-    return r.blocked ? null : r
-  }
-
-  async close() {
-    try { this.proc.stdin.write('\\q\n'); this.proc.stdin.end() } catch { /* gone */ }
-    await Promise.race([this.exited, new Promise((r) => setTimeout(r, 2000))])
-  }
-}
+import { Session } from './session.mjs'
 
 // ─── Schema and fixtures ─────────────────────────────────────────────────────
 
@@ -678,8 +603,10 @@ async function main() {
   console.log('WP3 §13 — multi-connection concurrency verification')
   console.log(`target: ${PGUSER}@${PGHOST}:${PGPORT}/${PGDATABASE}  (loopback only, schema rebuilt)`)
 
-  const s1 = new Session('S1')
-  const s2 = new Session('S2')
+  // This harness has its own PGDATABASE; pass it explicitly.
+  const conn = { host: PGHOST, port: PGPORT, user: PGUSER, database: PGDATABASE }
+  const s1 = new Session('S1', conn)
+  const s2 = new Session('S2', conn)
 
   try {
     const alive = await s1.exec('select version();', 'probe')
