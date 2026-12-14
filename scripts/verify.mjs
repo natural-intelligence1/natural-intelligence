@@ -118,8 +118,15 @@ if (want('types')) {
     const why = missing.length ? `  <- NO LONGER DECLARES ONE: ${missing.join(', ')}`
       : short ? `  <- expected ${MUST_TYPE_CHECK.length}; ${MUST_TYPE_CHECK.length - total} DID NOT RUN`
       : ` (${MUST_TYPE_CHECK.join(', ')})`
-    record('type-check', r.code === 0 && ok === total && total > 0 && !short && !missing.length,
-      `${ok}/${total} tasks${why}`)
+    const typesOk = r.code === 0 && ok === total && total > 0 && !short && !missing.length
+    record('type-check', typesOk, `${ok}/${total} tasks${why}`)
+    if (!typesOk) {
+      // Print what turbo actually said. Without this the failure is a number
+      // with no cause, which is how two runs this session went unexplained.
+      console.log('\n  --- turbo output (last 40 lines) ---')
+      for (const line of plain(r.out).trimEnd().split('\n').slice(-40)) console.log('  ' + line)
+      console.log(`  --- turbo exit code: ${r.code} ---\n`)
+    }
   }
 }
 
