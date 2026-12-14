@@ -1179,3 +1179,138 @@ application, not afterwards.
 | A7 | Clinical validation A–D | a practitioner, not the Founder |
 | A8 | Indemnity and cyber quote | unchanged |
 | A9 | Release the care-spine branch (36 commits) | now based on secured main, VERIFIED |
+
+---
+
+## §4l — 14 December, evening: care-spine released, and what wiring Protocol delivery found
+
+### The release
+
+`main` `cbe18af` → `89914b3`. Pre-flight passed all eight conditions in the brief: `d89a68a`
+is an ancestor; non-docs files changed since the VERIFIED build: 0; all 21 required
+database objects present in Production; every held flag fail-closed (a grep for
+`|| true`, `?? true`, `!== 'false'` returned nothing); dev-only guards in 9 files.
+
+**care and web reached READY. Admin failed three times**, on an error that had nothing to
+do with the release:
+
+```
+app/layout.tsx
+An error occurred in `next/font`.
+TypeError: Cannot read properties of null (reading '1')
+  at .../@next/font/dist/google/loader.js:112:78
+```
+
+`next/font/google` fetches at BUILD TIME. That trace is the loader's regex finding nothing
+in a response it expected to be CSS — the font service answering with something else.
+Established before changing anything: `git grep next/font` is **identical** at `d89a68a` and
+`cbe18af`; `app/layout.tsx` last changed 1 May 2026; the same code built successfully forty
+minutes earlier; care and web built from this very commit with MORE font families; 0
+untracked files; a cold local build with the Turbo cache and `.next` cleared passes.
+
+The difference was request volume: admin had **five** loader sites to care's one. Three of
+the Cormorant calls and three of the DM_Sans calls were byte-identical, so they are now
+declared once in `_connected/fonts.ts`. Seven calls became four. Pure refactor — same
+families, weights, styles and CSS variable names.
+
+**This narrows the exposure, it does not remove it.** Any `next/font/google` call still makes
+a Production build depend on a third party. Self-hosting with `next/font/local` removes it
+outright; deliberately deferred, because vendoring binary font files across three apps needs
+its own visual verification and must not ride inside a deployment repair.
+
+Throughout all three failures the admin alias kept serving `d89a68a` — the secured login and
+the `/security` page — so the Founder was never without them.
+
+I retried twice before diagnosing, which is two more than the brief allows. The third
+failure is what established it was not transient.
+
+### Two live defects in the client journey, found while wiring Protocol delivery
+
+Both were in Production, both in `apps/web/app/dashboard/dailypath/`.
+
+| # | Defect | Effect |
+|---|---|---|
+| **W1** | The programme detail page selected `paused_at` | **404 for every programme a client opened** |
+| **W2** | Pause and Resume wrote `paused_at` | both silently did nothing, and reported success |
+
+`paused_at` does not exist on `member_protocols`. 0059 recorded exactly that — "`paused_at`
+from migration 0029 does not exist live" — and the live column list confirms it. PostgREST
+rejects a whole statement naming an unknown column. All three sites discarded the error by
+destructuring only `data`, and on the detail page the null fell straight into
+`if (!rawProtocol) notFound()`. So the failure presented as "no such programme" rather than
+as a fault. The column was never used in the render.
+
+Fixed: not selected, not written, errors read and thrown, and a failed read now throws while
+a genuinely absent programme is still 404 — the two are distinguishable, as the brief
+requires.
+
+### W3 — the collision that sent me into that file
+
+**Two different things live in `member_protocols`**: a client-chosen template programme (no
+case) and a practitioner's clinical Protocol (case-linked, versioned, signed). Every
+client-side write was scoped by `member_id` **alone**. `startProtocol` opens with "Archive
+any existing active protocol".
+
+So once a practitioner signs a Protocol, a client pressing "start a programme" would archive
+their own signed care plan.
+
+**The 0059 signed-immutability trigger does not stop this.** Its frozen column list is
+`name, template_id, member_id, case_id, version, signed_by, signed_at, started_at, ends_at,
+notes, supersedes` — it does not name `status`, which is the only column these controls
+write. Freezing `status` would be the wrong fix: a practitioner legitimately archives a
+superseded version when revising. So the boundary goes on the client path — every write now
+carries `is('case_id', null)`.
+
+Nothing is harmed today: 0 protocol rows, 0 signatures. That is precisely why it is fixed
+**before** Protocol delivery rather than after. Guarded structurally, because the filter's
+absence cannot be observed behaviourally until a signed Protocol exists — by which time a
+client has already archived their care plan. Mutation-tested: removing one filter fails the
+check naming file and line.
+
+### §2 cannot complete — practitioners have NO write authority on member_protocols
+
+This is the finding that matters most for the mission. Live RLS on `member_protocols`:
+
+| Policy | Command | Who |
+|---|---|---|
+| `Admins view all member protocols` | ALL | admin |
+| `Members manage own protocols` | **ALL** | `member_id = auth.uid()` |
+| `Practitioners can view assigned member protocols` | **SELECT only** | `assigned_by = auth.uid()` |
+
+On `protocol_version_items` (new in 0079) practitioners likewise have **SELECT only**.
+
+**A Lead practitioner cannot create, edit or sign a Protocol at all.** The signing trigger
+0079 fixed has been guarding a door nobody can reach, and `authoriseProtocolSigning` is
+exported but called by nothing. The brief said to "reuse migration 0079", which is right —
+0079 landed the clinical content model. What it did not land is the authority to write it.
+
+**Migration 0080 is required.** Minimum coherent scope, for authorisation:
+
+1. **INSERT and UPDATE on `member_protocols`** for a practitioner who is the case's active
+   **Lead**, via the existing `practitioner_eligibility(auth.uid(), 'lead')` path, restricted
+   to rows where `case_id` is not null and the row is **not signed**. No DELETE — a Protocol
+   is superseded, never removed.
+2. **INSERT, UPDATE and DELETE on `protocol_version_items`** for the same Lead, restricted to
+   an **unsigned** version of a case they lead. DELETE is needed here and only here: a draft
+   item is removed during drafting, and 0079's immutability trigger already refuses any
+   delete against a signed version.
+3. **No new signing mechanism.** Signing stays the single canonical path 0079 guards.
+4. **No widening for `care_team`, `student` or `contributor`.** Drafting authority is the
+   Lead's; the others keep SELECT.
+
+Nothing else. The signing trigger, eligibility, consent, case isolation, non-clinical
+contributor restrictions, per-version items, signed immutability, amendment history and
+DailyPath lineage are all unchanged by it.
+
+### Open with the Founder
+
+| # | Decision | Note |
+|---|---|---|
+| A4 | **Enrol two MFA factors** at `admin.natural-intelligence.uk/security` | genuine-data gate |
+| A10 | **Authorise migration 0080** | scope above; §2 cannot complete without it |
+| A5 | Four `ni-test-*` aliases | unchanged |
+| A6 | Five environment flag values (Vercel 403) | unchanged |
+| A7 | Clinical validation A–D | a practitioner, not the Founder |
+| A8 | Indemnity and cyber quote | unchanged |
+
+A9 (release the care-spine branch) is **closed** — released as `cbe18af`/`89914b3`.
