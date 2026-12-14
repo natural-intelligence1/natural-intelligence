@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
 import { sendEmail, applicationDecisionEmail, applicationApprovedEmail } from '@natural-intelligence/db'
 
 // ─── Shared admin guard ───────────────────────────────────────────────────────
@@ -16,7 +16,7 @@ async function requireAdmin() {
     .from('profiles').select('role').eq('id', user.id).single()
   if (profile?.role !== 'admin') throw new Error('Forbidden')
 
-  return { user, adminClient }
+  return { user, adminClient, audit: auditorFor(supabase, adminClient) }
 }
 
 // ─── Completeness calculation (mirrors web app logic) ────────────────────────
@@ -41,7 +41,7 @@ function calcCompleteness(data: {
 // ─── Actions ──────────────────────────────────────────────────────────────────
 
 export async function approveApplication(applicationId: string, notes: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   // Fetch full application — profile_id is now the reliable link
   const { data: app } = await adminClient
@@ -141,13 +141,21 @@ export async function approveApplication(applicationId: string, notes: string) {
     }
   }
 
+  // Approving an application grants professional authority. Neither the
+  // applicant's name nor their email goes in the metadata: an audit row that
+  // accumulates personal data becomes a second copy of it.
+  await audit({
+    action: 'practitioner_application.approved', resourceType: 'practitioner_application',
+    resourceId: applicationId, metadata: { hasReviewerNotes: Boolean(notes) },
+  })
+
   revalidatePath('/applications')
   revalidatePath(`/applications/${applicationId}`)
   revalidatePath('/practitioners')
 }
 
 export async function rejectApplication(applicationId: string, notes: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   const { data: app } = await adminClient
     .from('practitioner_applications')
@@ -176,17 +184,27 @@ export async function rejectApplication(applicationId: string, notes: string) {
     }
   }
 
+  await audit({
+    action: 'practitioner_application.rejected', resourceType: 'practitioner_application',
+    resourceId: applicationId, metadata: { hasReviewerNotes: Boolean(notes) },
+  })
+
   revalidatePath('/applications')
   revalidatePath(`/applications/${applicationId}`)
 }
 
 export async function markUnderReview(applicationId: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   await adminClient
     .from('practitioner_applications')
     .update({ status: 'under_review', updated_at: new Date().toISOString() })
     .eq('id', applicationId)
+
+  await audit({
+    action: 'practitioner_application.marked_under_review',
+    resourceType: 'practitioner_application', resourceId: applicationId,
+  })
 
   revalidatePath('/applications')
   revalidatePath(`/applications/${applicationId}`)

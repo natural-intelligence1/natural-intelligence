@@ -42,3 +42,10 @@ export * from './rights'
 // re-exported from './consent', which a client component imports. See
 // packages/db/src/consent/server.ts.
 export * from './consent/server'
+
+// Administrative second-factor assurance. Exported so the admin layout can ask
+// the one question; nothing here enrols, verifies or removes a factor.
+export * from './security/adminAssurance'
+
+// Attributed administrative audit. The actor is derived from the session.
+export * from './security/adminAudit'

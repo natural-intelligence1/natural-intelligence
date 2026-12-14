@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
 import { sendEmail, applicationDecisionEmail } from '@natural-intelligence/db'
 
 async function requireAdmin() {
@@ -14,11 +14,14 @@ async function requireAdmin() {
     .from('profiles').select('role').eq('id', user.id).single()
   if (profile?.role !== 'admin') throw new Error('Forbidden')
 
-  return { adminClient }
+  // The identity was already established here and then discarded, which is why
+  // none of these mutations were attributed. auditorFor binds it: an action
+  // records who acted without being able to name anyone.
+  return { adminClient, audit: auditorFor(supabase, adminClient) }
 }
 
 export async function activatePractitioner(practitionerId: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   await adminClient
     .from('practitioners')
@@ -30,12 +33,14 @@ export async function activatePractitioner(practitionerId: string) {
     })
     .eq('id', practitionerId)
 
+  await audit({ action: 'practitioner.activated', resourceType: 'practitioner', resourceId: practitionerId })
+
   revalidatePath('/practitioners')
   revalidatePath(`/practitioners/${practitionerId}`)
 }
 
 export async function pausePractitioner(practitionerId: string, reason: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   await adminClient
     .from('practitioners')
@@ -48,12 +53,17 @@ export async function pausePractitioner(practitionerId: string, reason: string) 
     })
     .eq('id', practitionerId)
 
+  await audit({
+    action: 'practitioner.paused', resourceType: 'practitioner', resourceId: practitionerId,
+    metadata: { reason },
+  })
+
   revalidatePath('/practitioners')
   revalidatePath(`/practitioners/${practitionerId}`)
 }
 
 export async function toggleDirectoryReady(practitionerId: string, ready: boolean) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   await adminClient
     .from('practitioners')
@@ -63,12 +73,17 @@ export async function toggleDirectoryReady(practitionerId: string, ready: boolea
     })
     .eq('id', practitionerId)
 
+  await audit({
+    action: 'practitioner.directory_readiness_changed', resourceType: 'practitioner',
+    resourceId: practitionerId, metadata: { ready },
+  })
+
   revalidatePath('/practitioners')
   revalidatePath(`/practitioners/${practitionerId}`)
 }
 
 export async function resendApprovalEmail(practitionerId: string) {
-  const { adminClient } = await requireAdmin()
+  const { adminClient, audit } = await requireAdmin()
 
   // practitioners.id IS auth.users.id — fetch display_name and email directly
   const { data: practitioner } = await adminClient
@@ -90,6 +105,13 @@ export async function resendApprovalEmail(practitionerId: string) {
     fullName,
     decision: 'approved',
   }))
+
+  // The email address is deliberately NOT in the metadata. An audit row that
+  // accumulates contact details becomes a second copy of personal data.
+  await audit({
+    action: 'practitioner.approval_email_resent', resourceType: 'practitioner',
+    resourceId: practitionerId,
+  })
 
   revalidatePath(`/practitioners/${practitionerId}`)
 }

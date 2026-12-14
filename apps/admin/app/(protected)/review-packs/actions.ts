@@ -9,11 +9,11 @@
 // migration 0051 is applied.
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
 import { generateAndStoreReviewPack, generateProfessionalPack } from '@natural-intelligence/db/practitioners'
 import type { AudienceScope } from '@natural-intelligence/db/practitioners'
 
-async function requireAdmin(): Promise<string> {
+async function requireAdmin() {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthenticated')
@@ -21,7 +21,10 @@ async function requireAdmin(): Promise<string> {
   const { data: profile } = await adminClient
     .from('profiles').select('role').eq('id', user.id).single()
   if (profile?.role !== 'admin') throw new Error('Admin only')
-  return user.id
+  // generate_review_pack_entry attributes the pack row itself — but that RPC
+  // arrives with 0077, which is UNAPPLIED. Until then nothing records who
+  // generated a pack, so the audit_logs row is the only trail there is.
+  return { adminId: user.id, audit: auditorFor(supabase, adminClient) }
 }
 
 export interface GeneratePackState {
@@ -34,8 +37,9 @@ export async function generatePackForCase(
   formData: FormData,
 ): Promise<GeneratePackState> {
   let adminId: string
+  let audit: ReturnType<typeof auditorFor>
   try {
-    adminId = await requireAdmin()
+    ;({ adminId, audit } = await requireAdmin())
   } catch {
     return { ok: false, message: 'Admin access required.' }
   }
@@ -67,6 +71,18 @@ export async function generatePackForCase(
       return { ok: false, message: `${outcome.blocked}: ${outcome.reason}` }
     }
     const r = outcome.result
+
+    // Counts only. A pack's CONTENTS are clinical; the audit row records that
+    // a pack was made, for whom and of what size — never what was in it.
+    await audit({
+      action: 'review_pack.generated', resourceType: 'case', resourceId: caseId,
+      metadata: {
+        pseudonym: r.pseudonym, packVersion: r.packVersion, audienceScope: r.audienceScope,
+        sourceItemCount: r.sourceItemCount, withheldCount: r.withheldCount,
+        builder: 'professional-pack',
+      },
+    })
+
     return {
       ok: true,
       message: `Generated ${r.pseudonym} v${r.packVersion} (${r.audienceScope}) — `
@@ -92,8 +108,9 @@ export async function generateLegacyPackForCase(
   formData: FormData,
 ): Promise<GeneratePackState> {
   let adminId: string
+  let audit: ReturnType<typeof auditorFor>
   try {
-    adminId = await requireAdmin()
+    ;({ adminId, audit } = await requireAdmin())
   } catch {
     return { ok: false, message: 'Admin access required.' }
   }
@@ -101,6 +118,15 @@ export async function generateLegacyPackForCase(
   if (!caseId) return { ok: false, message: 'Missing case id.' }
   try {
     const result = await generateAndStoreReviewPack(createAdminClient(), caseId, adminId)
+
+    await audit({
+      action: 'review_pack.generated', resourceType: 'case', resourceId: caseId,
+      metadata: {
+        pseudonym: result.pseudonym, packVersion: result.packVersion,
+        suppressedCount: result.suppressedCount, builder: 'sprint3-legacy',
+      },
+    })
+
     revalidatePath('/review-packs')
     return {
       ok: true,

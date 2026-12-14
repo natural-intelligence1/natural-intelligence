@@ -752,3 +752,114 @@ architecture without evidence of a genuine commercial issue, and at the
 | E5 | agreed remuneration — blocked by D1 | **pilot rate recovered**; still needs a rate per contracted practitioner |
 | E8 | the one number every figure depends on | **RESOLVED** — £30 pilot, £40–60 anchor, source cited |
 | E9 | — | **NEW: NI corporate PI and cyber cover is unquoted.** Every contribution figure is before it. **FOUNDER** |
+
+---
+
+## 4g — §8 genuine-data prerequisites: both built (14 December 2026)
+
+### Administrative MFA — built, and it refuses to arm unsafely
+
+§4c recorded this as a Founder sequencing decision: a second administrator
+first, then enrolment, then enforcement. The brief answered it differently —
+"With only one administrator, provide a secure recovery procedure that avoids
+locking out the Founder without creating an authentication bypass." That is an
+instruction to solve it, so it is solved.
+
+**The design, in one sentence: the gate declines to arm until recovery exists.**
+
+| Flag state | Verified factors | Session | Behaviour |
+|---|---|---|---|
+| OFF | any | any | allowed; banner says genuine records must wait |
+| ON | 0 or 1 | any | **allowed**, red banner: enforcement withheld because arming it would lock the only administrator out |
+| ON | ≥2 | `aal1` | **refused** → `/step-up` |
+| ON | ≥2 | `aal2` | allowed, no banner |
+| ON | any | unreadable | allowed, banner: assurance **could not be established** — "a fault, not a pass" |
+
+Two verified factors, not one. One factor is authentication; two is
+authentication plus a way back in. With a single administrator the second is
+what makes the first safe to require.
+
+**Why this is not a bypass.** A bypass is a way past the control. This is the
+control declining to arm itself while arming it would be unsafe, and saying so
+in the open where an administrator can act on it. The moment a second factor is
+verified, enforcement begins on the next request. Nothing in the repository
+unenrols a factor — a test asserts it — so the only route to removing one is
+the provider's own dashboard, outside the application entirely.
+
+`/step-up` deliberately sits OUTSIDE `(protected)`: inside it, the layout would
+refuse that page too and redirect to itself forever. It verifies nothing, by
+design — an endpoint here that could raise a session's assurance level would be
+exactly the bypass.
+
+| | |
+|---|---|
+| Module | `packages/db/src/security/adminAssurance.ts` |
+| Flag | `ADMIN_MFA_ENFORCED`, default OFF, exact `'true'` |
+| Gate | `apps/admin/app/(protected)/layout.tsx` |
+| Banner | `apps/admin/app/components/AssuranceBanner.tsx` |
+| Page | `apps/admin/app/step-up/page.tsx` |
+| Tests | **23**, including four unreadable-state cases |
+
+**Still a Founder dependency, but a smaller one:** enrolling the factors. The
+code is ready and inert; enrolment happens in Supabase's own interface.
+
+### Attributed administrative audit — the table already existed
+
+`audit_logs` has been there since **0069** with exactly the right columns
+(`actor_id, actor_role, action, resource_type, resource_id, metadata,
+ip_address, created_at`). `getAuditTrail` reads it. The 0071 and 0075 RPCs
+write to it from inside the database. **No migration was needed.**
+
+**The gap, measured:** of 24 exported admin server actions, **0 wrote an audit
+row**. Each one verified admin authority properly through its own
+`requireAdmin()` — and then returned only the client, throwing the identity
+away. The mutations happened; nothing recorded who made them.
+
+`recordAdminAction` derives the actor from the authenticated session. **There is
+no parameter through which an actor id can arrive** and a test asserts it,
+because a non-null actor identifier is not evidence of authenticated authority —
+the same rule 0075 and 0076 enforce. The service-role client inserts the row,
+because `audit_logs` is not writable by `authenticated`, but it chooses nothing
+about *who*.
+
+It returns rather than throws: an audit failure must not roll back a mutation
+that already succeeded, and must not be silent either. Where the row matters
+more than the mutation, both go in one database function — which is what 0075's
+switch operation does.
+
+**Attributed so far — 10 of 24, chosen by consequence:**
+
+| Action | Why first |
+|---|---|
+| `practitioner_application.approved` | **grants professional authority** |
+| `practitioner_application.rejected` | |
+| `practitioner_application.marked_under_review` | |
+| `practitioner.activated` | authority becomes live |
+| `practitioner.paused` | authority withdrawn |
+| `practitioner.directory_readiness_changed` | |
+| `practitioner.approval_email_resent` | |
+| `rights_request.status_changed` | UK GDPR — a client's data rights |
+| `review_pack.generated` (professional) | clinical data leaves the canonical record |
+| `review_pack.generated` (Sprint 3 legacy) | |
+
+**No clinical content, and no personal data, in any metadata.** The applicant's
+name and email are omitted from an approval row; the client's own note is
+omitted from a rights-request row; a pack row carries counts and a pseudonym,
+never contents. A compliance log that quietly accumulates personal or clinical
+data becomes a second, unprotected copy of the record.
+
+**Remaining, lower consequence:** `workshops` (2), `resources` (2),
+`support/[id]` (2), `dev/seed` (8, development only). Content and support
+operations rather than authority or health data.
+
+**A note on `review_pack.generated`.** `generate_review_pack_entry` attributes
+the pack row itself — but that RPC arrives with **0077, which is unapplied**.
+Until it is, the `audit_logs` row is the only trail there is, which is why it
+was added rather than waiting.
+
+### E-register update
+
+| # | Was | Now |
+|---|---|---|
+| C-MFA | recorded, not built — needed a second administrator first | **BUILT and inert.** Needs factor enrolment, not a sequencing decision |
+| C-AUDIT | 24 admin actions, 0 attributed | **10 attributed**, every authority / personal-data / clinical one |
