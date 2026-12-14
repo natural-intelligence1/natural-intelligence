@@ -1026,3 +1026,74 @@ leaves the factor unverified, so it does not count towards recovery. `/step-up`
 remains outside `(protected)` and verifies nothing.
 
 **53 tests** on the assurance module.
+
+---
+
+## §4j — 14 December: 0077 applied, a live Production vulnerability, and two unapplied candidates
+
+### Migration catalogue
+
+| Migration | State | Note |
+|---|---|---|
+| 0077 | **APPLIED 14 Dec**, version `20261214145909` | catalogue 76 → 77, verified immediately after |
+| 0078 | written, proven, **NOT APPLIED** | eleven `revoke ... from anon`, nothing else |
+| 0079 | written, proven, **NOT APPLIED** | 0061 replacement + closes the signing bypass |
+| 0061 / 0062 | frozen, absent, **not restored** | 0079 and 0076 replace them respectively |
+| 0055 | quarantined | unchanged |
+
+0077 post-application facts: all five objects present; the 0051 unique
+constraint replaced by the strictly stronger `(case_id, audience_scope,
+pack_version)` index; the 0051 read policy replaced by the narrower
+`pack_reader_scope(case_id) = audience_scope AND pack_sharing_live(case_id)`;
+0 packs and 0 audit rows preserved; `pack_sharing_live` returns FALSE for a
+case with no consent row; testing mode OFF; activation hold closed.
+
+### P0 — live in deployed Production, hotfix ready, NOT pushed
+
+Verified against deployed `1834fe9`, not inferred. `adminLogin` signs any holder
+of any NI account into the admin domain with no role check; six server actions
+then check only `if (!user) throw` and mutate through the service role.
+Exploitable chain, not theoretical. Branch `hotfix/admin-action-authority`
+(`2b8e543`, `d89a68a`) built on canonical main so this does not require
+shipping the 32-commit care-spine branch.
+
+Everything else in deployed Production proves authority: applications,
+practitioners, requests, review-packs, cockpit, and the dev seeds.
+
+### Function grants — anon held EXECUTE on eleven security-definer functions
+
+`revoke ... from public` does not revoke from `anon`; Supabase grants the API
+roles explicitly. Checked one at a time against Production. Eight refuse a null
+actor already. Three answer purely from parameters and leak one boolean each:
+`has_practitioner_access_consent`, `practitioner_has_current_acceptance`,
+`pack_sharing_live`. No mutation reachable, no health data readable, each needs
+a v4 UUID the caller already holds. 0078 closes all eleven.
+
+### The Protocol signing bypass — the real reason the 0061 freeze mattered
+
+0059's trigger still says `if auth.uid() is null then return new`, so a
+service-role caller may write `signed_at`/`signed_by` without passing
+self-attribution, Lead or eligibility. **Demonstrated** on PostgreSQL 17.6:
+without 0079 a service-role caller forged a signature in a practitioner's name;
+with 0079 it is refused. `member_protocols` holds 0 rows and 0 signatures, so
+nothing is forgeable today — which is why this is the moment to close it.
+
+### Audit coverage — corrected
+
+22 of 30 actions, as before, but the application-level ten were failing
+silently: every one audits after its mutation and ignored the result.
+`strictAuditorFor` throws. Not atomicity — the six consequential operations are
+atomic in database triggers; the rest must merely not be silent.
+
+### Founder decisions now open
+
+| # | Decision | Recommendation |
+|---|---|---|
+| A1 | Authorise **0078** (eleven revokes, nothing else) | yes — subtractive, dry-run proven |
+| A2 | Authorise **0079** (0061 replacement + signing fix) | yes — before Protocol delivery, not after |
+| A3 | Release the **security hotfix** to Production | yes — the vulnerability is live |
+| A4 | Enrol **two MFA factors** at `/security` after that release | yes — genuine-data prerequisite |
+| A5 | Four `ni-test-*` aliases | unchanged |
+| A6 | Five environment flag values (Vercel 403) | unchanged |
+| A7 | Clinical validation A–D | needs a practitioner, not the Founder |
+| A8 | Indemnity and cyber quote | unchanged |
