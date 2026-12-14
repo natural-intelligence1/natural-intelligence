@@ -863,3 +863,166 @@ was added rather than waiting.
 |---|---|---|
 | C-MFA | recorded, not built — needed a second administrator first | **BUILT and inert.** Needs factor enrolment, not a sequencing decision |
 | C-AUDIT | 24 admin actions, 0 attributed | **10 attributed**, every authority / personal-data / clinical one |
+
+---
+
+## 4h — §6 audit coverage register, and a defect found while building it (14 December 2026)
+
+### First, a correction to my own figure
+
+I reported "24 admin server actions". **The real number is 30.** My survey
+globbed `actions.ts` and missed `apps/admin/app/actions/cockpit.ts`, which holds
+six — and they are the six highest-consequence operations in the system.
+
+### Second, a near-miss worth recording
+
+My first coverage check asked whether a function's definition contains the
+string `audit_logs`. By that test, `audit_case_team_role_change` — a trigger
+function with *audit* in its name, on case allocation — does not audit, and
+neither do `load_test_cast` or `clear_test_cast`. **All three do.** They call
+`public.record_admin_audit(...)`, which writes the row.
+
+I nearly reported three false findings on live Production objects. The brief's
+own instruction covers this exactly: *"Do not treat the absence of a literal
+column name in a source file as sufficient security enforcement."* The converse
+holds too — absence of a literal name is not absence of the behaviour. The check
+now follows the delegation.
+
+### Third, a real defect, and it is not about audit
+
+Six actions verified **authentication** and never **authority**:
+
+```
+createResource  updateResource  createEvent  updateEvent
+saveAdminNotes  updateSupportStatus
+```
+
+Each began `if (!user) throw new Error('Unauthenticated')` — which proves a
+session exists and nothing about whose — then mutated through
+`createAdminClient()`, the **service role**, so RLS does not stand behind them
+either.
+
+`middleware.ts` states the position accurately: *"Role check happens in the
+protected layout (server component), not here."* **A layout guards a page.** A
+server action executes on a POST to the route; the layout's redirect runs when
+the route re-renders, which is *after* the mutation. NI's clients and
+practitioners hold sessions on the same Supabase project.
+
+What those six do: four write public-facing content with a `status` taken from
+the submitted form; two write and read a support request, where
+`updateSupportStatus` also sets `assigned_to` to the caller.
+
+**"Auth is inherited from the layout" is the same mistake the case-taking
+workspace records making and correcting.** Fixed by `requireAdminContext()` in
+`apps/admin/app/lib/adminAuthority.ts`, which proves authority, refuses an
+unreadable profile rather than passing it, and hands back an auditor already
+bound to the verified identity.
+
+**Guarded structurally**, so it cannot come back:
+`packages/db/src/security/adminActionAuthority.structure.test.ts` fails if any
+`'use server'` file with exported actions lacks an authority proof, relies on a
+bare session check, or reaches for the service role without one. Comments are
+stripped first, so prose about a pattern is not the pattern.
+
+**Mutation-tested, because a guard that passes on fixed code proves nothing.**
+Reverting `support/[id]/actions.ts` to exactly its weak form fails all three
+checks, each naming that file; restoring it passes 8/8.
+
+### The register — all 30 actions
+
+**Atomic (database-level), the strongest form.** The audit row is written in the
+same transaction as the change, by a trigger or by the function itself, so it
+cannot be skipped by any caller — including the service role.
+
+| Action | Consequence | Written by |
+|---|---|---|
+| `assignCaseRole` | authority mutation · case allocation | trigger `trg_audit_case_team_role` → `record_admin_audit` |
+| `endCaseRole` | authority withdrawal | same trigger |
+| `setTestingMode` | **testing-mode operation** | trigger `trg_testing_mode_audit` → direct |
+| `setNewCaseDefault` | testing-mode operation | same trigger |
+| `loadTestCast` | bulk authority mutation | `load_test_cast` → `record_admin_audit` |
+| `clearTestCast` | bulk authority withdrawal | `clear_test_cast` → `record_admin_audit` |
+
+Also atomic, not an admin action: `guard_profile_test_designation` →
+`record_admin_audit` on test designation changes.
+
+**Application-level, added 14 December.** `recordAdminAction` derives the actor
+from the authenticated session; there is no parameter through which an actor id
+can arrive, and a test asserts it.
+
+| Action | Consequence | Audit action name |
+|---|---|---|
+| `approveApplication` | **grants professional authority** | `practitioner_application.approved` |
+| `rejectApplication` | authority decision | `practitioner_application.rejected` |
+| `markUnderReview` | status | `practitioner_application.marked_under_review` |
+| `activatePractitioner` | authority becomes live | `practitioner.activated` |
+| `pausePractitioner` | authority withdrawn | `practitioner.paused` |
+| `toggleDirectoryReady` | visibility | `practitioner.directory_readiness_changed` |
+| `resendApprovalEmail` | communication | `practitioner.approval_email_resent` |
+| `moveRequest` | **consent-sensitive · UK GDPR** | `rights_request.status_changed` |
+| `generatePackForCase` | **health-data access** | `review_pack.generated` |
+| `generateLegacyPackForCase` | health-data access | `review_pack.generated` |
+| `createResource` | public content | `resource.created` |
+| `updateResource` | public content | `resource.updated` |
+| `createEvent` | public content | `event.created` |
+| `updateEvent` | public content | `event.updated` |
+| `saveAdminNotes` | personal data | `support_request.notes_saved` |
+| `updateSupportStatus` | support assignment | `support_request.status_changed` |
+
+**Not audited, and the reason.**
+
+| Actions | Why |
+|---|---|
+| `seedTestApplication`, `seedTestPractitioner`, `seedTestSupportRequest`, `seedShowcaseData`, `seedShowcasePractitioners`, `fixEventTimes`, `resetTestData`, `seedPractitionerAgreements` (8) | development-only, behind `/dev`. They **do** now prove authority — the structural guard covers them. `resetTestData` is destructive and is the one worth auditing if `/dev` ever ships; today it does not. |
+
+**Coverage: 22 of 30 audited — 6 atomically, 16 at application level. The 8 not
+audited are the development seeds.** Every authority mutation, practitioner
+approval, case allocation, consent-sensitive operation, health-data access, pack
+generation and testing-mode operation is covered.
+
+### What is deliberately NOT in any audit row
+
+No clinical content, and no personal data. The applicant's name and email are
+omitted from an approval row. The client's own note is omitted from a
+rights-request row and a support row — a support note can quote a person's own
+words about their health. A pack row carries counts and a pseudonym, never
+contents. A compliance log that quietly accumulates personal or clinical data
+becomes a second, unprotected copy of the record.
+
+### Failure behaviour
+
+`recordAdminAction` **returns** rather than throws: an audit failure must not
+roll back a mutation that already succeeded, and must not be silent either — the
+caller reports it. Where the row matters more than the mutation, both go in one
+database function, which is what the six atomic cases do.
+
+---
+
+## 4i — §5 correction: the fail-open was real (14 December 2026)
+
+The brief: *"Do not introduce a permanent fail-open condition where genuine-data
+operations remain accessible merely because recovery is not configured."*
+**Correct, and it was my defect.** One function was answering two different
+questions.
+
+| Question | Function | Behaviour when recovery is not established |
+|---|---|---|
+| May this administrator use the admin app? | `assuranceVerdict` | **allowed** — so arming the flag cannot lock the only administrator out |
+| May genuine health records be touched? | `genuineDataPermitted` | **refused** |
+
+`genuineDataPermitted` is fail-closed by construction: there is exactly one
+`return { permitted: true }` in the file and a test counts it. Unreadable
+refuses first, before anything else, so it cannot be masked by the flag being
+off. Seven states enumerated, one permits.
+
+`assertGenuineDataPermitted` throws rather than returning, so a caller cannot
+ignore it by omission.
+
+**Enrolment and recovery journey, built:** `/security` shows enforcement state,
+verified factor count, this session's assurance level and whether genuine
+records are permitted; enrols a factor through the provider's own
+enroll/challenge/verify flow; and states the recovery procedure. A wrong code
+leaves the factor unverified, so it does not count towards recovery. `/step-up`
+remains outside `(protected)` and verifies nothing.
+
+**53 tests** on the assurance module.

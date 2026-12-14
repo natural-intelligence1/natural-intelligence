@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import {
   createServerSupabaseClient, createAdminClient, getTestingMode,
-  readAssuranceFacts, assuranceVerdict, isAdminMfaEnforced,
+  readAssuranceFacts, assuranceVerdict, genuineDataPermitted, isAdminMfaEnforced,
 } from '@natural-intelligence/db'
 import SidebarNav from '@/app/components/SidebarNav'
 import { TestingModeBanner } from '@/app/components/TestingModeBanner'
@@ -47,17 +47,23 @@ export default async function ProtectedLayout({
   // and arming it on one device means a lost phone locks the only
   // administrator out of a system holding health records, with the service role
   // as the only way back in. See adminAssurance.ts.
-  const verdict = assuranceVerdict(
-    await readAssuranceFacts(supabase.auth),
-    isAdminMfaEnforced(),
-  )
+  //
+  // TWO QUESTIONS, NOT ONE. assuranceVerdict decides whether this
+  // administrator may use the admin application; genuineDataPermitted decides
+  // whether genuine health records may be touched, and it refuses in every
+  // state but one. Letting the first answer stand for both would make the
+  // recovery allowance a permanent fail-open on real records.
+  const assuranceFacts = await readAssuranceFacts(supabase.auth)
+  const enforced = isAdminMfaEnforced()
+  const verdict = assuranceVerdict(assuranceFacts, enforced)
+  const genuine = genuineDataPermitted(assuranceFacts, enforced)
   if (!verdict.allow) redirect('/step-up')
 
   return (
     <div className="flex min-h-screen bg-surface-base">
       <SidebarNav />
       <main className="flex-1 overflow-auto bg-surface-base">
-        <AssuranceBanner verdict={verdict} />
+        <AssuranceBanner verdict={verdict} genuine={genuine} />
         <TestingModeBanner state={testingMode} />
         {children}
       </main>

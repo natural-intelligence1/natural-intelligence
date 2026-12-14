@@ -181,3 +181,110 @@ export const ADMIN_ASSURANCE_NOTE = {
     + 'dashboard, outside the application.',
   failedRead: 'An unreadable assurance level is reported as unestablished, never as verified.',
 } as const
+
+// ─── Genuine-data operations fail CLOSED ─────────────────────────────────────
+//
+// A CORRECTION TO THE DESIGN ABOVE. The verdict function lets a request
+// through when recovery is not established, so that arming the flag cannot
+// lock the only administrator out. For ORDINARY administrative work that is
+// the right trade. For operations touching GENUINE health records it is a
+// permanent fail-open, and a permanent fail-open is not a security control:
+// it is a gap with a banner over it.
+//
+// So the two questions are separated. `assuranceVerdict` governs whether an
+// administrator may use the admin application at all. `genuineDataPermitted`
+// governs whether genuine health records may be touched, and it refuses in
+// EVERY state except the fully satisfied one — flag on, recovery established,
+// this session at aal2. Unreadable refuses. Unknown refuses. Not-enforced
+// refuses.
+//
+// Note what that means in practice: genuine data stays refused until the
+// Founder enrols two factors AND the flag is on AND the current session has
+// presented a factor. That is the intended order. Nothing here can be
+// satisfied by configuration alone.
+
+export const GENUINE_DATA_REFUSALS = [
+  'mfa_not_enforced',
+  'recovery_not_established',
+  'factor_not_presented',
+  'assurance_unreadable',
+] as const
+export type GenuineDataRefusal = (typeof GENUINE_DATA_REFUSALS)[number]
+
+export type GenuineDataVerdict =
+  | { permitted: true }
+  | { permitted: false; refusal: GenuineDataRefusal; message: string }
+
+/**
+ * May this session touch genuine health records?
+ *
+ * Fail-closed by construction: the only `true` is the one explicit branch at
+ * the end. Every other path, including an unreadable assurance level, returns
+ * a refusal.
+ */
+export function genuineDataPermitted(facts: AssuranceFacts, enforced: boolean): GenuineDataVerdict {
+  if (facts.unreadable) {
+    return {
+      permitted: false,
+      refusal: 'assurance_unreadable',
+      message: 'The authentication assurance level could not be established. Genuine health records '
+        + 'are refused: an unreadable state is not a verified one.',
+    }
+  }
+  if (!enforced) {
+    return {
+      permitted: false,
+      refusal: 'mfa_not_enforced',
+      message: 'Second-factor authentication is not enforced (ADMIN_MFA_ENFORCED is not "true"). '
+        + 'Genuine health records are refused until it is.',
+    }
+  }
+  if (facts.verifiedFactors < FACTORS_REQUIRED_FOR_RECOVERY) {
+    return {
+      permitted: false,
+      refusal: 'recovery_not_established',
+      message: `Second-factor authentication is enforced but recovery is not established `
+        + `(${facts.verifiedFactors} of ${FACTORS_REQUIRED_FOR_RECOVERY} verified factors). `
+        + 'Ordinary administrative work continues; genuine health records are refused. The '
+        + 'enforcement gap must not become a way of reaching real records.',
+    }
+  }
+  if (facts.currentLevel !== 'aal2') {
+    return {
+      permitted: false,
+      refusal: 'factor_not_presented',
+      message: 'This session has not presented a second factor. Genuine health records are refused.',
+    }
+  }
+  return { permitted: true }
+}
+
+/**
+ * Throws on refusal, for a server action that must not continue.
+ *
+ * Separate from the verdict so a page can render the reason while an action
+ * refuses outright — and so the refusal is never a value a caller can ignore
+ * by forgetting to check it.
+ */
+export async function assertGenuineDataPermitted(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  auth: { mfa: any }, enforced = isAdminMfaEnforced(),
+): Promise<void> {
+  const verdict = genuineDataPermitted(
+    await readAssuranceFacts(auth as Parameters<typeof readAssuranceFacts>[0]),
+    enforced,
+  )
+  if (!verdict.permitted) {
+    throw new Error(`Refused — genuine health data (${verdict.refusal}): ${verdict.message}`)
+  }
+}
+
+export const GENUINE_DATA_NOTE = {
+  separation: 'assuranceVerdict governs using the admin app; genuineDataPermitted governs touching '
+    + 'genuine health records. They are different questions and were being answered by one function.',
+  failClosed: 'the only permitted:true is one explicit branch; unreadable, unknown and not-enforced '
+    + 'all refuse',
+  why: 'a permanent fail-open is not a security control — it is a gap with a banner over it',
+  order: 'enrol two factors, then switch the flag on, then present a factor; nothing here is '
+    + 'satisfied by configuration alone',
+} as const

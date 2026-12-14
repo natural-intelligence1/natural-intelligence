@@ -26,6 +26,7 @@ const navLinks = [
   { href: '/requests',      label: copy.nav.requests },
   { href: '/review-packs',  label: copy.nav.reviewPacks },
   { href: '/route-map',     label: copy.nav.routeMap },
+  { href: '/security',      label: copy.nav.security },
 ]
 
 const isDev = process.env.NODE_ENV !== 'production'

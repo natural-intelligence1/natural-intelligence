@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import {
   assuranceVerdict, readAssuranceFacts, isAdminMfaEnforced,
   FACTORS_REQUIRED_FOR_RECOVERY, ADMIN_ASSURANCE_NOTE,
+  genuineDataPermitted, assertGenuineDataPermitted,
   type AssuranceFacts,
 } from './adminAssurance'
 
@@ -194,5 +195,101 @@ describe('nothing here unenrols a factor', () => {
 
   it('and says so, pointing at the provider dashboard instead', () => {
     expect(ADMIN_ASSURANCE_NOTE.unenrolment).toContain('outside the application')
+  })
+})
+
+// ─── The fail-closed half ───────────────────────────────────────────────────
+// The brief's correction: "Do not introduce a permanent fail-open condition
+// where genuine-data operations remain accessible merely because recovery is
+// not configured." These tests enumerate every state and assert that exactly
+// ONE of them permits genuine data.
+
+describe('genuine health records fail CLOSED', () => {
+  const states: { label: string; facts: AssuranceFacts; enforced: boolean }[] = [
+    { label: 'flag off, no factors', facts: facts(), enforced: false },
+    { label: 'flag off, two factors, aal2', facts: facts({ verifiedFactors: 2, currentLevel: 'aal2' }), enforced: false },
+    { label: 'flag on, no factors', facts: facts({ verifiedFactors: 0 }), enforced: true },
+    { label: 'flag on, one factor', facts: facts({ verifiedFactors: 1 }), enforced: true },
+    { label: 'flag on, two factors, aal1', facts: facts({ verifiedFactors: 2, currentLevel: 'aal1' }), enforced: true },
+    { label: 'flag on, two factors, null level', facts: facts({ verifiedFactors: 2, currentLevel: null }), enforced: true },
+    { label: 'unreadable, otherwise perfect', facts: facts({ verifiedFactors: 2, currentLevel: 'aal2', unreadable: true }), enforced: true },
+  ]
+
+  for (const s of states) {
+    it(`refuses: ${s.label}`, () => {
+      expect(genuineDataPermitted(s.facts, s.enforced).permitted).toBe(false)
+    })
+  }
+
+  it('permits exactly one state: enforced, recovery established, aal2', () => {
+    expect(genuineDataPermitted(facts({ verifiedFactors: 2, currentLevel: 'aal2' }), true))
+      .toEqual({ permitted: true })
+  })
+
+  it('counts the permitting states and finds exactly one', () => {
+    const all = [...states, {
+      label: 'satisfied', facts: facts({ verifiedFactors: 2, currentLevel: 'aal2' }), enforced: true,
+    }]
+    expect(all.filter((s) => genuineDataPermitted(s.facts, s.enforced).permitted)).toHaveLength(1)
+  })
+
+  it('names the refusal so it can be acted on, not just reported', () => {
+    const v = genuineDataPermitted(facts({ verifiedFactors: 1 }), true)
+    expect(v.permitted === false && v.refusal).toBe('recovery_not_established')
+    expect(v.permitted === false && v.message).toContain('Ordinary administrative work continues')
+    expect(v.permitted === false && v.message).toContain('must not become a way of reaching real records')
+  })
+
+  it('checks unreadable BEFORE anything else — it cannot be masked by the flag being off', () => {
+    const v = genuineDataPermitted(facts({ unreadable: true }), false)
+    expect(v.permitted === false && v.refusal).toBe('assurance_unreadable')
+  })
+
+  it('has exactly one permitted:true in its source', () => {
+    const src = readFileSync(new URL('./adminAssurance.ts', import.meta.url), 'utf8')
+    // The type union declares { permitted: true } too; only a RETURN of it
+    // actually lets anything through.
+    expect((src.match(/return \{ permitted: true \}/g) ?? []).length).toBe(1)
+  })
+})
+
+describe('assertGenuineDataPermitted throws, so it cannot be ignored', () => {
+  const auth = (currentLevel: string | null, factors: number) => ({
+    mfa: {
+      getAuthenticatorAssuranceLevel: vi.fn().mockResolvedValue({
+        data: { currentLevel, nextLevel: currentLevel }, error: null,
+      }),
+      listFactors: vi.fn().mockResolvedValue({
+        data: { all: Array.from({ length: factors }, () => ({ status: 'verified' })) }, error: null,
+      }),
+    },
+  })
+
+  it('throws when recovery is not established', async () => {
+    await expect(assertGenuineDataPermitted(auth('aal2', 1), true))
+      .rejects.toThrow(/recovery_not_established/)
+  })
+
+  it('throws when the flag is off, however good the session', async () => {
+    await expect(assertGenuineDataPermitted(auth('aal2', 3), false))
+      .rejects.toThrow(/mfa_not_enforced/)
+  })
+
+  it('throws when the provider cannot be read', async () => {
+    await expect(assertGenuineDataPermitted({
+      mfa: {
+        getAuthenticatorAssuranceLevel: vi.fn().mockRejectedValue(new Error('down')),
+        listFactors: vi.fn().mockRejectedValue(new Error('down')),
+      },
+    }, true)).rejects.toThrow(/assurance_unreadable/)
+  })
+
+  it('resolves only in the satisfied state', async () => {
+    await expect(assertGenuineDataPermitted(auth('aal2', 2), true)).resolves.toBeUndefined()
+  })
+
+  it('says what was refused in the thrown message, not just that it was', async () => {
+    await expect(assertGenuineDataPermitted(auth('aal1', 2), true))
+      .rejects.toThrow(/has not presented a second factor/)
   })
 })

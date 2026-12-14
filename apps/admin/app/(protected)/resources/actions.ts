@@ -2,20 +2,17 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { requireAdminContext } from '@/app/lib/adminAuthority'
 import type { Database } from '@natural-intelligence/db'
 
 type ContentStatus = Database['public']['Enums']['content_status']
 
 export async function createResource(formData: FormData) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthenticated')
+  const { userId, adminClient, audit } = await requireAdminContext()
 
   const tagsRaw = formData.get('topic_tags') as string
   const tags = tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : []
 
-  const adminClient = createAdminClient()
   const { data, error } = await adminClient
     .from('resources')
     .insert({
@@ -25,26 +22,27 @@ export async function createResource(formData: FormData) {
       resource_type: formData.get('resource_type') as string,
       topic_tags:    tags,
       status:        (formData.get('status') as ContentStatus) || 'draft',
-      author_id:     user.id,
+      author_id:     userId,
     })
     .select('id')
     .single()
 
   if (error) throw new Error(error.message)
 
+  await audit({
+    action: 'resource.created', resourceType: 'resource', resourceId: data?.id ?? undefined,
+    metadata: { status: formData.get('status') ?? 'draft', resourceType: formData.get('resource_type') },
+  })
   revalidatePath('/resources')
   redirect(`/resources/${data.id}/edit`)
 }
 
 export async function updateResource(resourceId: string, formData: FormData) {
-  const supabase = createServerSupabaseClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Unauthenticated')
+  const { userId, adminClient, audit } = await requireAdminContext()
 
   const tagsRaw = formData.get('topic_tags') as string
   const tags = tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : []
 
-  const adminClient = createAdminClient()
   const { error } = await adminClient
     .from('resources')
     .update({
@@ -59,6 +57,10 @@ export async function updateResource(resourceId: string, formData: FormData) {
 
   if (error) throw new Error(error.message)
 
+  await audit({
+    action: 'resource.updated', resourceType: 'resource', resourceId: resourceId,
+    metadata: { status: formData.get('status') ?? null },
+  })
   revalidatePath('/resources')
   revalidatePath(`/resources/${resourceId}/edit`)
 }

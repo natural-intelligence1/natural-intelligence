@@ -20,6 +20,7 @@ export const copy = {
     requests:     'Data requests',
     reviewPacks:  'Review packs',
     routeMap:     'Route Map',
+    security:     'Security',
     dev:          'Dev tools',
     logout:       'Log out',
     // Admin Cockpit (WP3). Grouped under its own heading in the sidebar so it

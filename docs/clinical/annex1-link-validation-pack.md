@@ -130,3 +130,94 @@ knowing whether someone has periods is not the same as knowing they do not.
 - Not to decide about the 24 universal rules. They are asked today.
 - Not to adopt the three weak mappings to improve a count. A test asserts they
   are not counted as implemented.
+
+---
+
+# Decision D — the client's own words (added 14 December 2026)
+
+**This is the same pack, extended.** The 14 December brief asked that the
+free-text question be combined with the Annex 1 placements rather than sent
+separately, so it is Decision D here. It is a different *kind* of question from
+A–C: those are about where a safety rule is asked, this is about what a
+practitioner is allowed to read.
+
+## What the approved rule does today
+
+The de-identified review pack releases a free-text answer only if it is already
+very short:
+
+| Helper | Releases a value only when | Otherwise |
+|---|---|---|
+| `toSafeToken` | ≤ 3 words **and** ≤ 30 characters | `[item withheld]` |
+| `toShortItems` | each list item ≤ 4 words **and** ≤ 40 characters | that item withheld |
+
+A separate scrubber (`scrubIdentifiers`) independently removes email addresses,
+telephone numbers, long digit sequences, URLs and social handles from whatever
+*is* released. **The scrubber and the length rule are two different mechanisms**,
+and only the length rule is in question here.
+
+## What that means in practice
+
+Every genuinely narrative field is withheld. In a real case that includes:
+
+- **what the client most wants to understand** — their presenting concern, in
+  their own words;
+- **the timeline narrative** — when they were last well, and what changed;
+- **Best Self** — what they are trying to get back to.
+
+The Professional Intelligence Pack now **names each withholding and its reason**
+rather than dropping it silently, which the Sprint 3 builder did not. A
+practitioner opening the pack is told that the client's account exists and was
+held back. That is an improvement, and it is not the same as having it.
+
+## Why this needs a practitioner
+
+The NI clinical model works from presenting concerns, antecedents, triggers,
+mediators, temporal relationships and personal context. Several of those live
+in narrative and nowhere else — a symptom checkbox does not carry *"it started
+three weeks after my father died"*. Whether a practitioner can conduct a
+competent case review without the client's own account is a clinical judgement,
+not an engineering one.
+
+Equally, free text is where identifying information actually hides — names of
+family members, employers, places, and **third parties who never consented to
+anything**. A client describing their mother's diagnosis is disclosing their
+mother's health data.
+
+## The options, for assessment
+
+Stated as options, with no implementation behind any of them. **None is
+active, and none will be activated without a decision.**
+
+| # | Option | What it would mean | Main risk |
+|---|---|---|---|
+| **D1** | **Controlled redaction** | Release narrative with the existing scrubber applied, marked `normalised` rather than `withheld`. Length rule relaxed for named clinical fields only. | The scrubber catches patterns, not names. "My brother Aziz" survives it. |
+| **D2** | **Structured extraction with source traceability** | A deterministic pass lifts clinical facts out of narrative (onset date, trigger, duration) and the pack carries those, each linked to the passage it came from, without the passage itself. | Extraction loses nuance, and what it drops is invisible unless the pack says so. Needs its own validation. |
+| **D3** | **Practitioner-authorised access to source passages** | The pack carries the extraction; a practitioner who needs the original requests it, and the request is recorded. | Adds a step before clinical work can start — the manual loop the platform exists to remove. But it is the only option where access is *attributable*. |
+| **D4** | **Named-field release** | Release narrative only in a short list of clinically necessary fields; everything else keeps the current rule. | Depends entirely on the list being right. |
+| **D5** | **No change** | Keep suppression; the practitioner asks the client directly. | Every case needs an out-of-band conversation before work begins. |
+
+## Third-party information — separate from all of the above
+
+None of D1–D4 addresses a client writing about **somebody else's** health. The
+current length rule suppresses it incidentally, by suppressing everything long.
+Any option that releases narrative needs a position on third-party content, and
+that position is as much a data-protection question as a clinical one.
+
+## What is recommended, and what is not
+
+**No recommendation is offered between D1–D5.** Each trades clinical
+sufficiency against disclosure differently, and the trade belongs to someone
+qualified to judge both. What *can* be said from the engineering side:
+
+- **D1 alone is the weakest**, because it reads as the smallest change while
+  being the largest in effect: it releases everything, relying on a scrubber
+  that was never designed to remove names.
+- **D3 is the only option that leaves a record** of who read what.
+- **D2 and D3 compose** — extraction by default, original on request.
+
+## What this decision does NOT include
+
+It does not ask to change the scrubber, to widen who may receive a pack, or to
+alter consent. It asks one question: **may a practitioner read the client's own
+account of their health, and in what form?**
