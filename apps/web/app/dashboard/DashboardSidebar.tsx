@@ -13,6 +13,7 @@ interface NavLink {
 const memberLinks: NavLink[] = [
   { label: 'Overview',      href: '/dashboard',             exact: true  },
   { label: 'Health intake',     href: '/dashboard/intake'                },
+  { label: 'Safety check',     href: '/dashboard/safety'                 },
   { label: 'My body\'s story', href: '/dashboard/story'                  },
   { label: 'My synopsis',      href: '/dashboard/synopsis'               },
   { label: 'My workshops',  href: '/dashboard/workshops'                  },
