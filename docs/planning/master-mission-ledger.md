@@ -1097,3 +1097,85 @@ atomic in database triggers; the rest must merely not be silent.
 | A6 | Five environment flag values (Vercel 403) | unchanged |
 | A7 | Clinical validation A–D | needs a practitioner, not the Founder |
 | A8 | Indemnity and cyber quote | unchanged |
+
+---
+
+## §4k — 14 December, later: Production secured, catalogue 79
+
+### The security release is LIVE
+
+`main` = `d89a68a` (was `1834fe9`). All three deployments **READY**. Verified
+on the live aliases:
+
+| URL | Expected | Actual |
+|---|---|---|
+| `natural-intelligence.uk/` | loads | **200** |
+| `care.natural-intelligence.uk/` | loads | **200** |
+| `admin.natural-intelligence.uk/login` | loads | **200** |
+| `admin.…/security` | protected | **307 → /login** |
+| `admin.…/step-up` | protected | **307 → /login** |
+| `admin.…/practitioners` | unchanged | **307 → /login** |
+| `admin.…/dev/cockpit-visual` | inaccessible | **307 → /login** |
+
+The push moved the remote by exactly the two hotfix commits (`1834fe9..d89a68a`).
+
+### Exploitation review — a confirmed vulnerability, not a confirmed incident
+
+Distinguished deliberately, as instructed.
+
+**The capability was real and reachable.** The gap existed from **3 April 2026**,
+when `adminLogin` and all six actions were created, until today — about 8½
+months. 11 accounts exist (1 admin, 5 practitioners, 5 ordinary users) and 8
+have signed in, so 10 accounts could in principle have used it.
+
+**No evidence of exploitation, and positive evidence against four of the six:**
+
+| action | evidence |
+|---|---|
+| `updateResource` | `resources`: **0 rows have ever been updated** |
+| `updateEvent` | `events`: **0 rows have ever been updated** |
+| `saveAdminNotes` | `support_requests`: **0 rows carry admin notes** |
+| `updateSupportStatus` | `support_requests`: **0 rows assigned** |
+| `createResource` / `createEvent` | 6 + 6 rows, all created by 30 Apr 2026, consistent with initial seeding |
+
+**What cannot be established.** `auth.audit_log_entries` is **empty** — there is
+no authentication history to review, so who signed in where is unknowable.
+Absence of evidence is not evidence of absence; this is not a statement that no
+exploitation occurred.
+
+### Migrations applied today
+
+| # | Version | Catalogue | Verified |
+|---|---|---|---|
+| 0077 | `20261214145909` | 76 → 77 | objects present, 0 rows disturbed, fail-closed probe |
+| 0078 | `20261214161256` | 77 → 78 | **anon holds 0 of 11**; authenticated and service_role keep 11 |
+| 0079 | `20261214161740` | 78 → 79 | table + 3 policies + trigger, lineage column, signing fix live |
+
+**0079's signing fix, proven in Production.** A service-role caller attempting to
+write `signed_at`/`signed_by` was **REFUSED** — *"a clinical signature requires
+an authenticated practitioner session"* — inside a transaction that then rolled
+back, leaving `member_protocols` at 0 rows and 0 signatures. Before applying,
+the replacement was diffed against the live function body: the only change is
+the five lines in the null-actor branch. Self-attribution, `case_id`, active
+Lead and role-aware `practitioner_eligibility(uid,'lead')` are byte-for-byte
+what Production already ran.
+
+### A convention this mission now relies on
+
+Five migration files claimed "NOT APPLIED" while live in Production — 0074 and
+0075 since 30 November, 0077/0078/0079 since today. H1 forbids reapplying a
+migration, and the most likely way that rule breaks is someone reading a stale
+header and believing it. **Every applied file now carries its version string,
+its catalogue step, and DO NOT REAPPLY.** Keep it that way at the moment of
+application, not afterwards.
+
+### Still with the Founder
+
+| # | Decision | Note |
+|---|---|---|
+| A4 | **Enrol two MFA factors** at `admin.natural-intelligence.uk/security` | now deployed; genuine-data gate |
+| A5 | Four `ni-test-*` aliases | unchanged |
+| A6 | Five environment flag values (Vercel 403) | unchanged |
+| A7 | Clinical validation A–D | a practitioner, not the Founder |
+| A8 | Indemnity and cyber quote | unchanged |
+| A9 | Release the care-spine branch (36 commits) | now based on secured main, VERIFIED |
