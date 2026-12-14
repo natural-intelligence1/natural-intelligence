@@ -1,5 +1,10 @@
 -- ─── 0077: a pack is not a permanent key to a record ─────────────────────────
 --
+-- ✔ APPLIED to Production 14 December 2026 as version 20261214145909
+--   (catalogue 76 → 77). Verified after application; see 0078, which closes an
+--   anon EXECUTE grant this migration intended to withhold. DO NOT REAPPLY.
+--
+-- (Historic note, kept because it records the gate this migration passed through.)
 -- ⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED. Applying it is a Production
 -- database change and needs explicit Founder authorisation (mission §B3).
 --

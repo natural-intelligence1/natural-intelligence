@@ -1,6 +1,7 @@
 -- ─── 0075: a named actor is not the same as an authenticated one ────────────
 --
--- NOT APPLIED. Written and proven, awaiting Founder authorisation.
+-- ✔ APPLIED to Production 30 November 2026 as version 20261130033127
+--   (catalogue 74 → 75). DO NOT REAPPLY.
 --
 -- Consolidates every remaining authority and attribution correction into one
 -- coherent migration, as instructed, rather than spreading them over several.

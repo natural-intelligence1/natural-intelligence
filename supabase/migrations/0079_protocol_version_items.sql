@@ -1,6 +1,11 @@
 -- ─── 0079: the signed version is the record, and only a person may sign it ───
 --
--- ⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED. Needs Founder authorisation.
+-- ✔ APPLIED to Production 14 December 2026 as version 20261214161740 (catalogue
+--   78 → 79). Verified after application: table present with 3 policies and the
+--   immutability trigger, DailyPath lineage column added, the service-role
+--   refusal live, role-aware eligibility preserved, 0 protocol rows and 19
+--   template items undisturbed. A service-role signature attempt was REFUSED in
+--   Production inside a rolled-back transaction. DO NOT REAPPLY.
 --
 -- Replaces frozen 0061_protocol_version_items.sql. The original is NOT
 -- restored and must not be applied.

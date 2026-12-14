@@ -1,6 +1,10 @@
 -- ─── 0078: revoking from PUBLIC does not revoke from anon ────────────────────
 --
--- ⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED.
+-- ✔ APPLIED to Production 14 December 2026 as version 20261214161256 (catalogue
+--   77 → 78). Verified after application: anon holds EXECUTE on 0 of the 11;
+--   authenticated and service_role still hold all 11. DO NOT REAPPLY.
+--
+-- (Historic note: this file was committed before authorisation.)
 --
 -- Supabase grants EXECUTE on functions in `public` to the anon, authenticated
 -- and service_role ROLES explicitly, not through the PUBLIC pseudo-role. So

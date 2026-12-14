@@ -1,6 +1,7 @@
 -- ─── 0074: an administrator may create and end a care link ──────────────────
 --
--- NOT APPLIED. Written and proven, awaiting Founder authorisation.
+-- ✔ APPLIED to Production 30 November 2026 as version 20261130033032
+--   (catalogue 73 → 74). DO NOT REAPPLY.
 --
 -- WHY THIS EXISTS
 --
