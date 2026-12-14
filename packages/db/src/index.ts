@@ -42,4 +42,5 @@ export * from './rights'
 // re-exported from './consent', which a client component imports. See
 // packages/db/src/consent/server.ts.
 export * from './consent/server'
+export * from './security/adminAssurance'
 export * from './security/adminAudit'
