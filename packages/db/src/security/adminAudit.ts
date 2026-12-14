@@ -96,3 +96,41 @@ export const ADMIN_AUDIT_NOTE = {
     + 'and must not be silent either',
   noClinicalContent: 'metadata carries ids, statuses and reasons; never a symptom, answer or note',
 } as const
+
+/**
+ * auditorFor, but it THROWS when the action could not be recorded.
+ *
+ * recordAdminAction returns `{ recorded: false, reason }` so a caller can
+ * decide. Every caller in the admin app ignored the return value, and every
+ * one of them audits AFTER its mutation — so a refused audit_logs insert left
+ * a material administrative change with no row and no signal at all. That is
+ * exactly an audit-write failure silently producing an unattributed
+ * consequential change.
+ *
+ * This cannot be made atomic here: a sequence of supabase-js calls is not a
+ * transaction, and real atomicity would mean an RPC per action. The six
+ * genuinely consequential operations — case allocation, both testing-mode
+ * writes and both cast operations — are atomic already, enforced by database
+ * triggers that write the audit row in the same statement. For the rest the
+ * remaining requirement is that the failure must not be SILENT.
+ *
+ * The message says the change was applied and is unattributed, because that is
+ * the true state and an operator who retries blindly would double-apply it.
+ */
+export function strictAuditorFor(
+  authed: Parameters<typeof auditorFor>[0],
+  writer: Parameters<typeof auditorFor>[1],
+): (record: AdminActionRecord) => Promise<string> {
+  const record = auditorFor(authed, writer)
+  return async (entry: AdminActionRecord) => {
+    const outcome = await record(entry)
+    if (!outcome.recorded) {
+      throw new Error(
+        `Action "${entry.action}" was APPLIED but could not be recorded in the ` +
+        `audit log: ${outcome.reason} The change has taken effect and is ` +
+        `unattributed. Do not retry blindly — check audit_logs first.`,
+      )
+    }
+    return outcome.actorId
+  }
+}

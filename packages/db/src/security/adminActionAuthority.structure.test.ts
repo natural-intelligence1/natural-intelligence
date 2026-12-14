@@ -85,7 +85,52 @@ describe('admin server actions', () => {
   })
 
   it('the shared helper hands back an auditor bound to the verified identity', () => {
-    expect(codeOf(join(ADMIN, 'lib', 'adminAuthority.ts'))).toMatch(/auditorFor\(supabase, adminClient\)/)
+    expect(codeOf(join(ADMIN, 'lib', 'adminAuthority.ts')))
+      .toMatch(/strictAuditorFor\(supabase, adminClient\)/)
+  })
+})
+
+// ─── The session itself ──────────────────────────────────────────────────────
+// The sweep above walks actions.ts and cockpit.ts. app/actions/auth.ts is
+// neither, which is exactly why this hole went unseen: adminLogin cannot prove
+// administrative authority before the fact — it is the thing that establishes
+// the session — so it needs its own assertion, not inclusion in the sweep.
+describe('audit failures are not silent', () => {
+  // recordAdminAction RETURNS { recorded: false, reason } so a caller can
+  // decide; every admin action ignored it, and every one audits AFTER its
+  // mutation. A refused audit_logs insert therefore left a material change
+  // with no row and no signal at all. strictAuditorFor throws instead.
+  it('no admin action file reaches for the non-throwing auditor', () => {
+    const offenders = files.filter((f) => /[^t]auditorFor\s*\(/.test(codeOf(f)))
+    expect(offenders.map((f) => relative(REPO, f))).toEqual([])
+  })
+
+  it('the shared helper hands back the throwing auditor', () => {
+    const helper = codeOf(join(ADMIN, 'lib', 'adminAuthority.ts'))
+    expect(helper).toContain('strictAuditorFor')
+    expect(helper).not.toMatch(/[^t]auditorFor\s*\(/)
+  })
+})
+
+describe('the admin login', () => {
+  const authSrc = codeOf(join(ADMIN, 'actions', 'auth.ts'))
+
+  it('is where it is expected to be', () => {
+    expect(authSrc).toContain('adminLogin')
+  })
+
+  it('checks the role after signing in, not merely that sign-in succeeded', () => {
+    expect(authSrc).toMatch(/role/)
+    expect(authSrc).toMatch(/!==\s*'admin'/)
+  })
+
+  it('signs a non-administrator back out rather than leaving a half-session', () => {
+    const gate = authSrc.slice(authSrc.indexOf("!== 'admin'"))
+    expect(gate).toMatch(/signOut\(\)/)
+  })
+
+  it('treats an unreadable profile as not-an-admin', () => {
+    expect(authSrc).toMatch(/profileError\s*\|\|/)
   })
 })
 

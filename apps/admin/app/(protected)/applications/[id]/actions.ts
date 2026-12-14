@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, strictAuditorFor } from '@natural-intelligence/db'
 import { sendEmail, applicationDecisionEmail, applicationApprovedEmail } from '@natural-intelligence/db'
 
 // ─── Shared admin guard ───────────────────────────────────────────────────────
@@ -16,7 +16,7 @@ async function requireAdmin() {
     .from('profiles').select('role').eq('id', user.id).single()
   if (profile?.role !== 'admin') throw new Error('Forbidden')
 
-  return { user, adminClient, audit: auditorFor(supabase, adminClient) }
+  return { user, adminClient, audit: strictAuditorFor(supabase, adminClient) }
 }
 
 // ─── Completeness calculation (mirrors web app logic) ────────────────────────

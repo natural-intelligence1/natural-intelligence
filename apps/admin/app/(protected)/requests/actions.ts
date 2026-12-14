@@ -2,7 +2,7 @@
 
 // Sprint 3 — admin actions for the client rights request queue.
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, strictAuditorFor } from '@natural-intelligence/db'
 import {
   updateRightsRequestStatus,
   type RightsRequestStatus,
@@ -18,7 +18,7 @@ async function requireAdmin() {
   if (profile?.role !== 'admin') throw new Error('Admin only')
   // handledBy already went on the request row; the audit row is the trail of
   // WHO MOVED IT AND WHEN, which the request row alone does not keep.
-  return { adminId: user.id, adminClient, audit: auditorFor(supabase, adminClient) }
+  return { adminId: user.id, adminClient, audit: strictAuditorFor(supabase, adminClient) }
 }
 
 export async function moveRequest(formData: FormData): Promise<void> {

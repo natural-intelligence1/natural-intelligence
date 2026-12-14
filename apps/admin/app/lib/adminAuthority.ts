@@ -23,12 +23,31 @@
 // "Auth is inherited from the layout" is the same mistake the case-taking
 // workspace recorded making and correcting. One line per action closes it.
 
-import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, strictAuditorFor } from '@natural-intelligence/db'
 
 export interface AdminContext {
   userId: string
   adminClient: ReturnType<typeof createAdminClient>
-  audit: ReturnType<typeof auditorFor>
+  /**
+   * Records the action, and THROWS if it could not be recorded.
+   *
+   * recordAdminAction returns { recorded: false, reason } rather than throwing,
+   * so that a caller can decide. Every caller here ignored the return value,
+   * and every caller audits AFTER its mutation — so a refused audit_logs insert
+   * left a material administrative change with no row and no signal. That is
+   * precisely the "audit-write failure silently resulting in an unattributed
+   * consequential change" this is required not to do.
+   *
+   * It cannot be made atomic from here: a sequence of supabase-js calls is not
+   * a transaction, and true atomicity would mean an RPC per action. The six
+   * genuinely consequential operations — case allocation, both testing-mode
+   * writes and both cast operations — ARE atomic already, enforced by database
+   * triggers that write the audit row in the same statement. For the rest, the
+   * requirement that remains is that the failure must not be SILENT, and the
+   * error says plainly that the change was applied and not recorded, because
+   * that is the true state and the operator needs to know it.
+   */
+  audit: ReturnType<typeof strictAuditorFor>
 }
 
 /**
@@ -52,5 +71,5 @@ export async function requireAdminContext(): Promise<AdminContext> {
   if (error) throw new Error(`Could not establish administrative authority: ${error.message}`)
   if (profile?.role !== 'admin') throw new Error('Forbidden')
 
-  return { userId: user.id, adminClient, audit: auditorFor(supabase, adminClient) }
+  return { userId: user.id, adminClient, audit: strictAuditorFor(supabase, adminClient) }
 }

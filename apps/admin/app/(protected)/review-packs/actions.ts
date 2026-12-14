@@ -9,7 +9,7 @@
 // migration 0051 is applied.
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, strictAuditorFor } from '@natural-intelligence/db'
 import { generateAndStoreReviewPack, generateProfessionalPack } from '@natural-intelligence/db/practitioners'
 import type { AudienceScope } from '@natural-intelligence/db/practitioners'
 
@@ -24,7 +24,7 @@ async function requireAdmin() {
   // generate_review_pack_entry attributes the pack row itself — but that RPC
   // arrives with 0077, which is UNAPPLIED. Until then nothing records who
   // generated a pack, so the audit_logs row is the only trail there is.
-  return { adminId: user.id, audit: auditorFor(supabase, adminClient) }
+  return { adminId: user.id, audit: strictAuditorFor(supabase, adminClient) }
 }
 
 export interface GeneratePackState {
@@ -37,7 +37,7 @@ export async function generatePackForCase(
   formData: FormData,
 ): Promise<GeneratePackState> {
   let adminId: string
-  let audit: ReturnType<typeof auditorFor>
+  let audit: ReturnType<typeof strictAuditorFor>
   try {
     ;({ adminId, audit } = await requireAdmin())
   } catch {
@@ -108,7 +108,7 @@ export async function generateLegacyPackForCase(
   formData: FormData,
 ): Promise<GeneratePackState> {
   let adminId: string
-  let audit: ReturnType<typeof auditorFor>
+  let audit: ReturnType<typeof strictAuditorFor>
   try {
     ;({ adminId, audit } = await requireAdmin())
   } catch {

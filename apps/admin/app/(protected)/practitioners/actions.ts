@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createServerSupabaseClient, createAdminClient, auditorFor } from '@natural-intelligence/db'
+import { createServerSupabaseClient, createAdminClient, strictAuditorFor } from '@natural-intelligence/db'
 import { sendEmail, applicationDecisionEmail } from '@natural-intelligence/db'
 
 async function requireAdmin() {
@@ -15,9 +15,9 @@ async function requireAdmin() {
   if (profile?.role !== 'admin') throw new Error('Forbidden')
 
   // The identity was already established here and then discarded, which is why
-  // none of these mutations were attributed. auditorFor binds it: an action
+  // none of these mutations were attributed. strictAuditorFor binds it: an action
   // records who acted without being able to name anyone.
-  return { adminClient, audit: auditorFor(supabase, adminClient) }
+  return { adminClient, audit: strictAuditorFor(supabase, adminClient) }
 }
 
 export async function activatePractitioner(practitionerId: string) {
