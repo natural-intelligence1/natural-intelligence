@@ -262,6 +262,166 @@ matched the filters" and exits zero — the apps are named `care`, `admin`,
 nothing, and it was hiding a real type error on the signing path. Use
 `pnpm type-check` at the root.
 
+## 4a. Founder commercial decisions — 12 December 2026
+
+Recorded as instructed. Not reopened, not reinterpreted, and nothing here is
+activated: the commercial holds stand until their own authorisation.
+
+### Membership and pricing
+
+| | |
+|---|---|
+| **£10 introductory membership** | **WITHDRAWN.** Do not implement, quote or display it anywhere |
+| NI Free | £0 |
+| NI Membership | £19 / month |
+| Annual Membership | £190 / year |
+| NI Care pricing | unchanged — Initial Care Review £249 / £225 member; Follow-up Review £125 / £110; Focused Check-in £70 / £60; Specialist Contribution from £95 / from £85 |
+| Promotional codes | generally **10%-20%**. No alternative pricing architecture |
+| NI Family Membership | household concept retained; **no final price invented**; sale deferred until entitlement, privacy and pricing are resolved |
+| Guided Groups | remain retired as a separately priced product |
+| NI Circles | remain part of Membership |
+
+The priced catalogue already lives in one typed module (pricing v7, all money
+in one place) and the preview is admin-only with inert CTAs. **Checked: no
+£10 introductory offer exists anywhere in the code** — so withdrawal needs no
+removal, only a record that it must not be added. A guard would be the honest
+way to keep it that way, and is proposed rather than assumed.
+
+### Private Practitioner Network
+
+The public practitioner directory becomes a **private internal network**: NI
+uses it to recruit, verify, cost, allocate and coordinate professional
+expertise. Human-led allocation. No public marketplace, no parallel
+practitioner-management system, and no expansion into a pre-launch programme.
+Existing practitioner records and the Admin Cockpit architecture are
+preserved. Future external commercialisation stays open.
+
+**PUBLIC EXPOSURE AUDIT — no exposure found.** Checked, not assumed:
+
+| Layer | Finding |
+|---|---|
+| `/directory` | "coming soon"; queries and shows no practitioner rows |
+| `/directory/[id]` | redirects to `/directory`; profile pages withdrawn |
+| `practitioners` RLS | `practitioner_self_select` (id = auth.uid()) and service-role only. **No anon policy** |
+| Behavioural probe, as `anon` | practitioners **0 rows**, profiles **0**, client_cases **0**, case_taking_sessions **0**, case_events **0** |
+
+Both pages say in their own comments that the withdrawal is "display-layer
+only", which is why the data layer was probed rather than trusted: a
+withdrawn page in front of a readable table is not a closed door. It is
+closed. The pages are belt-and-braces on top of it.
+
+**The real bottleneck is recruitment, not software.** All 5 practitioner rows
+in Production are `is_test_data = true`. There are no real practitioners
+yet, so there is nothing to allocate, cost or coordinate. Remediation of
+public exposure is coordinated with the separate website workstream and
+currently has nothing to remediate.
+
+### Website
+
+Claude Chat leads the redesign under Website Redesign Brief v2. **Not touched
+here.** The care spine stays independent; awaiting approved designs and a
+separate implementation brief.
+
+## 4b. Consolidated prerequisite register
+
+Five classes, deliberately separated. The previous report called the four
+test aliases "the only blocker on internal proof", which conflated two of
+these: aliases gate the SYNTHETIC walk, and genuine-data use has its own
+prerequisites that no alias touches.
+
+### A. Synthetic testing prerequisites
+
+| | Item | State |
+|---|---|---|
+| A1 | Four `ni-test-*` aliases configured and reachable | **FOUNDER** |
+| A2 | Local PostgreSQL 17.6 for concurrency work | done — portable, stopped between runs |
+| A3 | Authenticated browser walk of the workspace | blocked by A1 (ledger D9) |
+
+### B. Production activation prerequisites
+
+| | Item | State |
+|---|---|---|
+| B1 | Schema through 0076 | done — catalogue 76 |
+| B2 | Lifting the activation hold | **FOUNDER** — and by design only a migration can do it; no application path reaches `activation_allowed` |
+| B3 | Five environment flag values | **FOUNDER** — Vercel returns 403 on the project env listing |
+| B4 | WP3 application release pushed | held at the Founder's stop condition |
+
+### C. Genuine-data prerequisites — NOT covered by any alias
+
+Genuine Founder and family records are real personal health data. None of
+these is satisfied by the synthetic path.
+
+| | Item | State |
+|---|---|---|
+| C1 | Administrative MFA enforced | **NOT DONE** — see 4c |
+| C2 | Attributed administrative server-action audit | partial: database actions are attributed (0074/0075/0076); server actions are not uniformly logged |
+| C3 | Real / synthetic record separation provable | partial: `is_test_data` exists and is guarded, and all 5 practitioners are test rows; no reconciliation process exists for converting a test-designated record |
+| C4 | Data-processing arrangements verified | **FOUNDER / legal** |
+| C5 | Privacy notices and consents for the actual processing | partial: consent infrastructure and a Privacy page exist |
+| C6 | Retention and deletion controls | partial: rights requests are fulfilled manually |
+| C7 | Test overrides DISABLED for genuine care | structurally true today — testing mode is off and the hold is closed |
+| C8 | Age-specific consent and safeguarding for under-18s | **NOT STARTED** — needed before any family member under 18 |
+
+### D. Professional care prerequisites
+
+| | Item | State |
+|---|---|---|
+| D1 | A real, eligible practitioner | **none exist** — all 5 rows are test data |
+| D2 | Eleven Annex 1 placement decisions | **PRACTITIONER**, not the Founder |
+| D3 | Registration, DBS, indemnity and scope verified per practitioner | architecture exists; no real record to verify |
+| D4 | Protocol architecture released or replaced | 0061 frozen; narrowly scoped proposal not yet written |
+
+### E. Commercial launch prerequisites
+
+| | Item | State |
+|---|---|---|
+| E1 | Final payable prices confirmed | working prices set; £10 offer withdrawn |
+| E2 | Route-specific VAT treatment and invoicing | **FOUNDER / accountant** |
+| E3 | Consumer and subscription terms, cancellation and refunds | **FOUNDER / legal** |
+| E4 | Payment processing | not built; hosted provider, not activated |
+| E5 | Practitioner capacity and agreed remuneration | blocked by D1 |
+| E6 | Insurance | **FOUNDER** |
+| E7 | Ability to deliver everything advertised | not yet — the pathway ends at case taking |
+
+## 4c. Administrative MFA — the actual position
+
+Named in §8 as a genuine-data prerequisite rather than an enhancement, so it
+is recorded here with what is actually true rather than an intention.
+
+Measured, not assumed:
+
+| | |
+|---|---|
+| MFA factors enrolled in Production | **0** |
+| Verified factors | **0** |
+| Administrator accounts | **1** |
+| Total users | 11 |
+| What the admin layout gates on | `profile.role !== 'admin'` — and nothing else |
+| Any `aal2` / assurance check in `apps/admin` | **none** |
+
+Supabase Auth supports TOTP enrolment and an `aal2` assurance level. NI does
+not require either. Enforcing it means enrolment per administrator in the
+provider's own interface, the admin layout refusing a session below `aal2`,
+and a recovery path that does not become a bypass.
+
+**THE RECOVERY PATH IS NOT A THEORETICAL CONCERN HERE, BECAUSE THERE IS ONE
+ADMINISTRATOR.** With a second admin, a lost device is an inconvenience: the
+other one re-enrols you. With one, enforcing `aal2` today means a lost phone
+locks the only administrator out of a system holding health records, and the
+only way back in is the service role — which is to say, the bypass the
+requirement exists to close.
+
+So the order matters, and it is not the order the task list implies:
+
+1. a second administrator account, or an agreed out-of-band recovery process
+2. enrolment
+3. the layout refusing `aal2`
+
+Step 1 is a Founder decision about people and process, not an implementation
+choice. Enforcing step 3 first would be the kind of security measure that
+produces an outage and then a permanent exception, and the exception would be
+worse than the gap it replaced. Recorded rather than built, for that reason.
+
 ## 5. Sprint position
 
 | Sprint | State |

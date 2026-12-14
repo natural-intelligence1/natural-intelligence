@@ -130,6 +130,27 @@ describe('no retired pricing survives in the catalogue', () => {
     }
   })
 
+  it('carries no £10 introductory membership', () => {
+    // Withdrawn by the Founder, 12 December 2026. Nothing in the code offered
+    // it, so this is not a removal — it is the guard that keeps it that way,
+    // because a withdrawn offer is easy to reintroduce by accident and hard
+    // to notice once live.
+    //
+    // 10 is checked where it would MEAN something, not banned outright: a
+    // blanket ban on the number would fire on an unrelated quantity and get
+    // deleted the first time it cried wolf.
+    expect(MEMBERSHIP.monthly).not.toBe(10)
+    expect(MEMBERSHIP.yearly).not.toBe(10)
+    expect(MEMBERSHIP).toEqual({ monthly: 19, yearly: 190, yearlySaving: 38 })
+    const live = new Set(Object.values(CARE_PRICES).flatMap((c) => [c.standard, c.member]))
+    expect(live.has(10)).toBe(false)
+    // And no export that would carry such an offer.
+    const source = readFileSync(join(HERE, 'catalogue.ts'), 'utf8')
+    for (const banned of ['INTRODUCTORY', 'INTRO_OFFER', 'INTRO_PRICE', 'TRIAL_PRICE']) {
+      expect(source, banned).not.toContain(banned)
+    }
+  })
+
   it('carries none of the retired figures', () => {
     // The retired 19/49/69/119 self-serve ladder, plus the Guided Groups pair
     // withdrawn in v14. 19 survives legitimately as Membership, so only the
