@@ -446,3 +446,52 @@ impersonation. No false audit attribution. No reuse of test overrides for
 genuine clinical care. Never edit or reapply an applied migration; never apply
 in bulk. Preserve the 0055 quarantine and the 0061/0062 freezes. Production
 real health data is never a disposable test fixture.
+
+
+## 4d — Sprint 7, started: what an episode actually earns (14 December 2026)
+
+The brief asks for booking, agreements, payment readiness and reconciliation.
+All of that is machinery for collecting a number, and nobody had checked the
+number was bigger than the cost of earning it. So the first piece of Sprint 7
+is `pricing/episodeEconomics.ts` — contribution per care episode, read from
+the typed catalogue and the authorised time allowances, inventing nothing.
+
+**Break-even practitioner rate** — the rate at which an episode stops paying
+for itself. Minutes are TOTAL authorised professional time (preparation,
+consultation, write-up, safety review, signing), not consultation alone.
+
+| Service | Price | Minutes | Break-even | Member price | Break-even |
+|---|---|---|---|---|---|
+| Initial Care Review | £249 | 120 | **£121/hr** | £225 | £109/hr |
+| Follow-up Review | £125 | 60 | **£119/hr** | £110 | £104/hr |
+| Focused Check-in | £70 | 30 | **£130/hr** | £60 | £110/hr |
+| Specialist Contribution | £95 *(floor)* | 60 | **£90/hr** | £85 | £80/hr |
+
+Contribution at three candidate rates, initial review at the standard price:
+£30/hr → £181 (73%) · £45/hr → £151 (61%) · £60/hr → £121 (49%).
+
+Assumptions, all placeholders and all stated in the module: AI 0p (held, so
+the honest figure today), admin 15 min at £15/hr, processing 1.5% + 20p.
+
+**What this says.** The agreed prices support a professional rate with room
+left over — the service is viable as priced. The tightest is **Specialist
+Contribution**: a £95 floor against 60 authorised minutes breaks even at
+£90/hr, the highest-cost shortest-margin of the four, and because it is a
+*floor* any wider scope must raise the charge rather than absorb the time.
+
+**What is NOT decided, and the module refuses to guess (E8–E11):**
+
+| | Input | Why it is unset | What it blocks |
+|---|---|---|---|
+| **E8** | Practitioner remuneration | No agreed rate exists anywhere in the repository. The allowances set authorised minutes and say nothing about their cost | Every contribution figure above is a function of this one number |
+| **E9** | Payment provider | Nothing in `apps/` or `packages/` references Stripe or any processor | Net revenue, and the whole of payment readiness |
+| **E10** | AI cost per episode | Clinical AI is held, no episode has run, nothing measured. 0p is correct today | Nothing yet — it becomes real when AI is activated |
+| **E11** | Admin minutes per episode | Never measured, because no episode has been delivered | The admin line. The Founder pilot is what produces this number |
+
+E8 is the one that matters: it is a commercial decision, not an engineering
+one, and every figure in the table moves with it.
+
+**Not built, deliberately:** booking, agreements, checkout. Building a payment
+flow before the rate is agreed would hard-code an assumption into the thing
+that takes people's money. The commercial and VAT gates are untouched and no
+payment capability was added.
