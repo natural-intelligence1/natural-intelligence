@@ -61,3 +61,32 @@ export {
   PACK_MODE_ACTIVE_STATUSES, isPackModeAccessibleStatus,
 } from './reviewPackAccess'
 export type { ReviewPackRow, GenerateReviewPackResult } from './reviewPackAccess'
+
+// ── The Professional Intelligence Pack (14 December) ──────────────────────
+// Deterministic, source-linked, de-identified. Assembled from the CANONICAL
+// record rather than the legacy intake summary, and it names what the
+// de-identification rule withheld instead of dropping it silently.
+export {
+  buildProfessionalPack, discloseValue, isClinicalRole,
+  PACK_CONTRACT_VERSION, PROVENANCE_TIERS, DISCLOSURES, ABSENCE_REASONS,
+  PROFESSIONAL_PACK_NOTE,
+} from './professionalPack'
+export type {
+  ProfessionalPack, PackItem, PackSection, PackStaleness, PackAudience,
+  AbsenceNote, ConflictNote, WithheldEntry, Provenance, Disclosure, AbsenceReason,
+  PackAnswerInput, PackSafetyInput, PackCaseTakingInput, PackSignalInput,
+  PackContributionInput, BuildProfessionalPackArgs,
+} from './professionalPack'
+
+export {
+  generateProfessionalPack, assemblePackInputs, packScopeAvailable,
+  AUDIENCE_SCOPES, GENERATE_PACK_NOTE,
+} from './generateProfessionalPack'
+export type {
+  AudienceScope, GenerateResult, GenerateProfessionalPackResult, AssembledInputs,
+} from './generateProfessionalPack'
+
+// Retrieval with the outcome named — an empty record and a refusal are not
+// the same thing and must not reach a practitioner looking alike.
+export { fetchReviewPack, PACK_OUTCOMES, FETCH_PACK_NOTE } from './fetchPack'
+export type { FetchPackResult, PackOutcome, PackRow } from './fetchPack'

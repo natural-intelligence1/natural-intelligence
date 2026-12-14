@@ -559,3 +559,39 @@ export const CASE_TAKING_STORE_NOTE = {
     'case_taking_version_idx',
   ] as const,
 } as const
+
+/**
+ * Every case-taking entry for a case, across every session including
+ * signed-off ones.
+ *
+ * WHY IT LIVES HERE. The Professional Intelligence Pack needs the whole
+ * consultation history, and openSessionForCase deliberately excludes
+ * signed_off sessions because it answers a different question ("which session
+ * is open?"). A pack generator that resolved session ids itself would be a
+ * second module naming case_taking_sessions, which
+ * caseTakingSignOffPath.structure.test.ts refuses — and it is right to: this
+ * module is the one place that owns the 0066 tables, and the guard found the
+ * duplicate the moment it appeared.
+ *
+ * READ ONLY. No mutation verb, no signature column.
+ */
+export async function loadAllEntriesForCase(
+  supabase: SupabaseClient, caseId: string,
+): Promise<StoreResult<CaseTakingEntryRow[]>> {
+  const sessions = await supabase
+    .from('case_taking_sessions')
+    .select('id')
+    .eq('case_id', caseId)
+  if (sessions.error) return refuse('refused_by_db', sessions.error.message)
+
+  const ids = ((sessions.data ?? []) as { id: string }[]).map((s) => s.id)
+  if (ids.length === 0) return { ok: true, value: [] }
+
+  const { data, error } = await supabase
+    .from('case_taking_answers')
+    .select('*')
+    .in('session_id', ids)
+    .order('created_at', { ascending: true })
+  if (error) return refuse('refused_by_db', error.message)
+  return { ok: true, value: (data ?? []).map(toEntry) }
+}

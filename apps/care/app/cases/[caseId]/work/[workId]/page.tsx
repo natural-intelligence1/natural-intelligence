@@ -119,19 +119,28 @@ export default async function WorkspacePage({
   // ── 4. Parallel data fetch ────────────────────────────────────────────────
   // All queries use the authenticated SSR client.
   //
-  // ⚠ THE INTAKE AND BIOHUB READS RETURN NOTHING. This comment used to say
-  // that 0048 added practitioner-scoped RLS on intake_responses,
-  // intake_answers, biomarker_results, biomarker_trajectory and lab_reports,
-  // so the old admin-client exception was no longer needed. 0052 dropped
-  // those five policies and 0052 is applied, while the review-pack rollout it
-  // was coupled to never shipped. Verified against Production: a practitioner
-  // with work history on a case sees 0 rows in every one of those tables.
+  // ⚠ THE INTAKE AND BIOHUB READS RETURN NOTHING ON THIS PATH. An earlier
+  // version of this comment said 0048 added practitioner-scoped RLS on
+  // intake_responses, intake_answers, biomarker_results, biomarker_trajectory
+  // and lab_reports, so the old admin-client exception was no longer needed.
+  // 0052 dropped those five policies and 0052 is applied. Verified against
+  // Production: a practitioner with work history on a case sees 0 rows in
+  // every one of those tables.
   //
-  // Promise.allSettled means they resolve EMPTY rather than throwing, so the
-  // panels render blank and nothing complains. Not fixed here: restoring the
-  // read is a reserved decision (ledger D10), and faking it with the admin
-  // client would reinstate the raw identified access the safety floor removed
-  // on purpose.
+  // A SECOND CORRECTION. That comment then said the review-pack rollout "never
+  // shipped", and that nothing generated a pack. Wrong on both counts:
+  // generateAndStoreReviewPack has existed since Sprint 3 and the admin app
+  // calls it. What is true is narrower — PRACTITIONER_REVIEW_PACKS_ENABLED is
+  // OFF, so execution reaches HERE, the identified path, instead of the pack
+  // branch above; and no pack had ever been generated for any case.
+  //
+  // So this path is the one 0052 emptied, and the fix is not to restore its
+  // reads. Turn the flag on and generate a pack: the branch above then renders
+  // the de-identified pack, which is the source a practitioner is permitted to
+  // read. Promise.allSettled means these reads resolve EMPTY rather than
+  // throwing, so the panels render blank and nothing complains — which is why
+  // the flag being off was invisible. Faking it with the admin client would
+  // reinstate the raw identified access the safety floor removed on purpose.
   // Case events, prior reviews, reasoning trace, and client identity
   // (practitioner_client_identity view — F2) were already authenticated.
   const [intake, events, biohub, priorReviews, trace, identityResult, personalisationResult] = await Promise.allSettled([

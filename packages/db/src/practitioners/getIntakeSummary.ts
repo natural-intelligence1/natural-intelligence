@@ -14,9 +14,14 @@
 // review-pack rollout, because "applying it alone removes practitioner access
 // with nothing to replace it".
 //
-// It was applied alone. practitioner_review_packs exists with its RLS, and
-// NOTHING GENERATES A PACK — no insert of that table exists anywhere in
-// apps/ or packages/.
+// It was applied alone. A CORRECTION to what this header said next: it
+// claimed NOTHING GENERATES A PACK, and that no insert of
+// practitioner_review_packs existed anywhere in apps/ or packages/. That was
+// wrong. generateAndStoreReviewPack in reviewPackAccess.ts has inserted into
+// that table since Sprint 3, and the admin app's /review-packs action calls
+// it. The true position was narrower: PRACTITIONER_REVIEW_PACKS_ENABLED is
+// OFF, so the care workspace takes the identified path that calls THIS
+// function, and no pack had ever been generated for any case.
 //
 // Measured against Production: a practitioner with real work history on a
 // case sees 0 rows in intake_answers, intake_responses, biomarker_results,
@@ -24,10 +29,15 @@
 // the authenticated client as the care workspace calls it, returns an empty
 // summary rather than an error — which is why nothing has flagged it.
 //
-// Restoring access is a reserved decision, not a bug fix: it means either a
-// new migration granting case-team practitioners a scoped read, or building
-// the review-pack generator the safety floor assumes. See the Master Mission
-// ledger, item D10.
+// WHAT TO USE INSTEAD. generateProfessionalPack assembles a de-identified
+// pack from the canonical record with the service-role client, and
+// fetchReviewPack reads it back as the practitioner. That is the path 0052's
+// coupling rule points at. This function still works with the SERVICE-ROLE
+// client, which is how the Sprint 3 generator uses it; it is only the
+// authenticated read that returns nothing.
+//
+// Widening practitioner access again is a reserved decision, not a bug fix.
+// See the Master Mission ledger, items D10 and D10b.
 //
 // Queries:
 //   1. intake_responses — top-level structured fields (most recent row for member)

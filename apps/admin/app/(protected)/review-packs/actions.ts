@@ -10,7 +10,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
-import { generateAndStoreReviewPack } from '@natural-intelligence/db/practitioners'
+import { generateAndStoreReviewPack, generateProfessionalPack } from '@natural-intelligence/db/practitioners'
+import type { AudienceScope } from '@natural-intelligence/db/practitioners'
 
 async function requireAdmin(): Promise<string> {
   const supabase = createServerSupabaseClient()
@@ -42,12 +43,68 @@ export async function generatePackForCase(
   const caseId = String(formData.get('case_id') ?? '').trim()
   if (!caseId) return { ok: false, message: 'Missing case id.' }
 
+  // The Professional Intelligence Pack (14 December). The Sprint 3 builder
+  // de-identifies the LEGACY intake summary shape, whose field names do not
+  // match a canonical case, so against a real record almost everything falls
+  // through its default-deny rule and is dropped. generateProfessionalPack
+  // assembles from the canonical record instead and names what it withheld.
+  //
+  // adminId is no longer passed as the actor. Attribution comes from
+  // auth.uid() inside generate_review_pack_entry, called with the SIGNED-IN
+  // administrator's own client — a service-role caller naming an actor is not
+  // the same as being one. Same rule as 0075 and 0076.
+  const scope: AudienceScope = formData.get('audience_scope') === 'non_clinical'
+    ? 'non_clinical' : 'clinical'
+
+  try {
+    const authed = createServerSupabaseClient()
+    const outcome = await generateProfessionalPack(createAdminClient(), caseId, scope, authed)
+    revalidatePath('/review-packs')
+    if (!outcome.ok) {
+      // Each refusal reason is reported as itself. "Generation failed" would
+      // make a consent refusal and a missing migration look identical, and
+      // only one of those is something an administrator can act on.
+      return { ok: false, message: `${outcome.blocked}: ${outcome.reason}` }
+    }
+    const r = outcome.result
+    return {
+      ok: true,
+      message: `Generated ${r.pseudonym} v${r.packVersion} (${r.audienceScope}) — `
+        + `${r.sourceItemCount} source item(s), ${r.withheldCount} withheld, `
+        + `${r.missingCount} absent, ${r.conflictCount} conflicting.`,
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Generation failed.'
+    return { ok: false, message }
+  }
+}
+
+/**
+ * The Sprint 3 generator, kept reachable and unchanged.
+ *
+ * It is the only thing that writes review_pack_audit's source_intake_id, and
+ * its 0051-shaped output is what the existing ReviewPackWorkView renders. It
+ * is NOT the default any more: against a canonical case it produces a pack
+ * with almost nothing in it, which is the defect the 14 December brief names.
+ */
+export async function generateLegacyPackForCase(
+  _prev: GeneratePackState | null,
+  formData: FormData,
+): Promise<GeneratePackState> {
+  let adminId: string
+  try {
+    adminId = await requireAdmin()
+  } catch {
+    return { ok: false, message: 'Admin access required.' }
+  }
+  const caseId = String(formData.get('case_id') ?? '').trim()
+  if (!caseId) return { ok: false, message: 'Missing case id.' }
   try {
     const result = await generateAndStoreReviewPack(createAdminClient(), caseId, adminId)
     revalidatePath('/review-packs')
     return {
       ok: true,
-      message: `Generated pack ${result.pseudonym} v${result.packVersion} (${result.suppressedCount} fields suppressed).`,
+      message: `Generated legacy pack ${result.pseudonym} v${result.packVersion} (${result.suppressedCount} fields suppressed).`,
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Generation failed.'

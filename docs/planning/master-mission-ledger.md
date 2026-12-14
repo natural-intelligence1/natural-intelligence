@@ -26,6 +26,22 @@ Verified by direct query on 2026-12-11, unchanged from the WP3 close.
 
 ## 2. Migration state
 
+**The release register, per the brief of 14 December §9.** These are five
+different things and were being reported as fewer:
+
+| Layer | State |
+|---|---|
+| WP3 application release (0074/0075) | **DEPLOYED.** `origin/main` is at `1834fe9`, all three apps READY. Not unpushed — an earlier STATUS line said so and was wrong |
+| Current care-spine branch | `release/care-spine-sprint1`, **unpushed**, ahead of `origin/main` |
+| Applied Production migrations | **through 0076** (catalogue 76) |
+| Pending application integration and deployment | the care-spine branch: Cockpit persistence, client safety presentation, the Professional Intelligence Pack, Synopsis wiring |
+| Pending clinical and commercial activation | activation hold closed, testing mode OFF, no payments, no public pricing |
+
+The client safety presentation and the connected Cockpit are **built and
+verified locally. They are NOT publicly operational** — they are on an unpushed
+branch.
+
+
 Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0076 (56 files on main).
 
 | Number | State | Note |
@@ -34,6 +50,7 @@ Applied: 0001–0005, 0023–0054, 0056–0060, 0063–0076 (56 files on main).
 | 0061 | **frozen** | protocol signing; never on main |
 | 0062 | **frozen** | client case-event authorship; never on main. Superseded — see 0076 |
 | 0076 | **APPLIED 11 Dec 2026 (`20261211230549`)** — catalogue 75 → 76; 8/8 behavioural checks live in Production, committing nothing; the 5 existing `case_events` rows fingerprint-identical before and after | the authorised 0062 replacement. 35/35 on real PostgreSQL 17.6 across the eight properties §3 named; 34 PGlite behavioural tests retained. Awaiting authorisation |
+| 0077 | **WRITTEN, NOT APPLIED** — pack authority follows consent | 23/23 on real PostgreSQL 17.6 with it, 19/23 without. Four lifecycle gaps closed: consent checked at READ so a withdrawal revokes historical packs; fail-closed when no consent row exists; `audience_scope` so a Coach's pack is a separate row; attribution from `auth.uid()` inside an RPC. **Exact scope in §4e.** FOUNDER AUTHORISATION REQUIRED |
 
 **0076 scope, for authorisation.** Additive to `case_events`: `actor_user_id`
 (FK to profiles, ON DELETE SET NULL), `actor_capacity` (client / practitioner /
@@ -84,7 +101,7 @@ service. §4 of the continuation brief asks for exactly one of these.
 | C8 | ~~`setCaseRole` must leave ConsultationCockpit~~ **DONE** | The role selector renders only inside `{preview && ...}`, and the operational page passes no `preview` — so it is absent rather than hidden or disabled. The three invented practitioners, the invented client line and the work reference moved to `/review/cockpit`, which is now guarded by `isDevOnlyEnvironment()` **and** its flag: a flag alone was enough while nothing persisted, and would now put a "review as Lead" control on a production host. The actions still take no role parameter, so even the preview cannot send one anywhere |
 | C9 | ~~Concurrent editing and duplicate submission~~ **PROVEN ON REAL POSTGRESQL** | `caseTakingConcurrency.mjs`, 10/10 and stable over four runs. Two held connections, a statement fired without settling while another acts on the same rows. Duplicate submission asserts AFFECTED ROW COUNTS, not the absence of an error: the second click must change nothing and say so, and the guard is the conditional `WHERE`. Two concurrent sign-offs produce one signature, in the Lead's name |
 | D9 | **Authenticated end-to-end through the browser — NOT DONE, and blocked** | Everything above is proven at the database and the module boundary. Driving the real workspace in a browser needs a signed-in practitioner holding a case-team role on a test case, which needs the four `ni-test-*` aliases (B1) and, in Production, the activation hold (A2). Until then the honest claim is "UI connected and structurally guarded", not "authenticated end-to-end verified". The unauthenticated behaviour (307 to login) is verified |
-| **D10** | **A PRACTITIONER CANNOT READ THE CLIENT INTAKE AT ALL — the blocker for the whole professional pathway** | 0048 gave practitioners a scoped read of intake and BioHub. 0052 dropped those five policies, stating a coupling rule in its first paragraph: apply it ONLY with the de-identified review-pack rollout, because "applying it alone removes practitioner access with nothing to replace it". **0052 is applied (20260919215426). The rollout is not.** `practitioner_review_packs` exists with its RLS and **nothing anywhere generates a pack** — no insert of that table exists in `apps/` or `packages/`. Measured in Production: a practitioner with real work history on a case sees **0 rows** in `intake_answers`, `intake_responses`, `biomarker_results`, `lab_reports` AND `practitioner_review_packs`. Nobody is harmed today because there are no real practitioners and no packs, but it blocks Synopsis, professional review and every downstream step. **Why it went unnoticed:** 0052's own file still reads "⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED", and both `getIntakeSummary.ts` and the care work page carried headers asserting that 0048's policies protected the read, so the code looked correct. Those three comments are corrected in place. `Promise.allSettled` in the work page means the reads resolve EMPTY rather than throwing, so the panels render blank and nothing complains. **FOUNDER DECISION, and it is a choice between two routes, not a bug fix:** (a) a new migration granting case-team practitioners a scoped read of their own client's intake — reverses part of an approved safety floor; or (b) build the review-pack generator the floor assumes — more work, and keeps the de-identification boundary the solicitor-reviewed design chose. Recommended: **(b)**, with (a) as a narrowly scoped interim only if the pilot cannot wait. Not attempted here: reaching past it with the admin client is the exact bypass `synopsis.ts` warns against |
+| **D10** | **A PRACTITIONER CANNOT READ THE CLIENT INTAKE AT ALL — the blocker for the whole professional pathway** | 0048 gave practitioners a scoped read of intake and BioHub. 0052 dropped those five policies, stating a coupling rule in its first paragraph: apply it ONLY with the de-identified review-pack rollout, because "applying it alone removes practitioner access with nothing to replace it". **0052 is applied (20260919215426).** ⚠ **CORRECTED 14 Dec — see §4e:** this row originally said the rollout "is not" and that **nothing anywhere generates a pack**. Wrong. `generateAndStoreReviewPack` has existed since Sprint 3 and the admin app calls it. The true cause is narrower: `PRACTITIONER_REVIEW_PACKS_ENABLED` is **OFF**, so the workspace takes the identified path 0052 emptied, and **0 packs had ever been generated**. Measured in Production: a practitioner with real work history on a case sees **0 rows** in `intake_answers`, `intake_responses`, `biomarker_results`, `lab_reports` AND `practitioner_review_packs`. Nobody is harmed today because there are no real practitioners and no packs, but it blocks Synopsis, professional review and every downstream step. **Why it went unnoticed:** 0052's own file still reads "⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED", and both `getIntakeSummary.ts` and the care work page carried headers asserting that 0048's policies protected the read, so the code looked correct. Those three comments are corrected in place. `Promise.allSettled` in the work page means the reads resolve EMPTY rather than throwing, so the panels render blank and nothing complains. **FOUNDER DECISION, and it is a choice between two routes, not a bug fix:** (a) a new migration granting case-team practitioners a scoped read of their own client's intake — reverses part of an approved safety floor; or (b) build the review-pack generator the floor assumes — more work, and keeps the de-identification boundary the solicitor-reviewed design chose. Recommended: **(b)**, with (a) as a narrowly scoped interim only if the pilot cannot wait. Not attempted here: reaching past it with the admin client is the exact bypass `synopsis.ts` warns against |
 
 ### D — Not blocking, recorded so it is not rediscovered
 
@@ -495,3 +512,243 @@ one, and every figure in the table moves with it.
 flow before the rate is agreed would hard-code an assumption into the thing
 that takes people's money. The commercial and VAT gates are untouched and no
 payment capability was added.
+
+---
+
+## 4e — D10 resolved by Option B, and a correction to D10 itself (14 December 2026)
+
+### The correction, first
+
+D10 as recorded said that `practitioner_review_packs` existed with its RLS and
+that **nothing anywhere generated a pack** — "no insert of that table exists in
+`apps/` or `packages/`". **That was wrong.**
+
+`generateAndStoreReviewPack` has been in
+`packages/db/src/practitioners/reviewPackAccess.ts` since Sprint 3, and
+`apps/admin/app/(protected)/review-packs/actions.ts` calls it. The practitioner
+reader (`getReviewPackForCase`) exists too and is wired into the care work page.
+
+The true position was narrower, and it is still a real blocker:
+
+- `PRACTITIONER_REVIEW_PACKS_ENABLED` is **OFF** (default, exact `'true'`), so
+  the care workspace takes the **identified** path — the one 0052 emptied —
+  instead of the pack branch.
+- **0 packs** have ever been generated, for any case.
+- `Promise.allSettled` on that identified path resolves the reads EMPTY rather
+  than throwing, so the panels render blank and nothing complains. That is why
+  the flag being off was invisible.
+
+Everything measured in D10 stands: a practitioner with real work history sees
+**0 rows** in `intake_answers`, `intake_responses`, `biomarker_results`,
+`lab_reports` and `practitioner_review_packs`. What was wrong was the cause.
+
+The three source comments that carried the wrong claim are corrected in place:
+`getIntakeSummary.ts`, the care `work/[workId]` page, and the Synopsis page.
+
+### What was built
+
+| Piece | File | State |
+|---|---|---|
+| The pack itself | `packages/db/src/practitioners/professionalPack.ts` | built, 31 tests |
+| Assembly from a real case | `packages/db/src/practitioners/generateProfessionalPack.ts` | built |
+| Retrieval, outcome named | `packages/db/src/practitioners/fetchPack.ts` | built, 17 tests |
+| Case-taking history read | `caseTakingStore.loadAllEntriesForCase` | built |
+| Synopsis page, wired | `apps/care/.../(workspace)/synopsis/page.tsx` | built |
+| Admin generation, rewired | `apps/admin/.../review-packs/actions.ts` | built |
+| Lifecycle migration | `supabase/migrations/0077_pack_authority_follows_consent.sql` | **UNAPPLIED** |
+
+**Why a new builder rather than the Sprint 3 one.** `reviewPack.ts`
+de-identifies the **legacy intake summary** shape — `stressLevel`,
+`currentMedications`, `symptomOnset`. A canonical case holds
+`timeline_last_well`, `current_supplements`, `health_goals`. Default-deny means
+everything unrecognised is suppressed, so against a real record the Sprint 3
+pack is nearly empty. The new builder assembles from the canonical record and
+imports `reviewPack.ts`'s scrubbing **verbatim** — a test fails if it ever
+grows its own.
+
+**The register, which is the point.** Sprint 3 records suppressed fields on the
+**admin-only** `review_pack_audit` table, so the practitioner is never told
+anything was removed. Every withholding is now in the pack the practitioner
+receives, with its reason. `withheld` = held back by the rule. `missing` =
+absent from the record. They are different, and absence is never a negative
+clinical finding.
+
+### D10b — NEW, and it is a clinical decision, not an engineering one
+
+**The approved de-identification rule withholds the client's own account of
+their problem.** `toSafeToken` releases a string only at ≤3 words and ≤30
+characters; `toShortItems` releases a list item only at ≤4 words and ≤40
+characters. So `most_want_to_understand`, the timeline narrative and Best Self
+are all withheld as "free text, longer than the approved rule releases".
+
+A practitioner cannot conduct a case review without the presenting concern in
+the client's words. The pack now *says* it was withheld, which is far better
+than dropping it — but saying so is not the same as the practitioner having it.
+
+**Not changed here, deliberately.** Widening the rule reverses part of an
+approved safety floor, and the 14 December brief says "Do not reverse the
+approved practitioner access restrictions". The options:
+
+- **(i)** release clinical narrative **scrubbed** (identifiers removed) rather
+  than suppressed, marked `normalised`. The scrubber already strips emails,
+  phone and long digit sequences, URLs and handles.
+- **(ii)** keep suppression and rely on the practitioner asking, case by case.
+- **(iii)** a middle rule: release narrative only in named clinically necessary
+  fields, suppress the rest.
+
+**Recommended: (i)**, for named fields, with the scrubber unchanged — because
+(ii) means every case needs an out-of-band request before work can start, and
+that is the manual loop the platform exists to remove. **This needs an
+appropriately qualified practitioner, not the Founder.**
+
+### 0077 — exact scope, for consolidated authorisation
+
+Four changes, each narrowing or recording. **Demonstrated, not argued:** the
+harness runs with and without the migration.
+
+| # | Change | Without 0077 | With 0077 |
+|---|---|---|---|
+| 1 | Consent checked at READ, not only at generation | consent withdrawn → **2 of 2 packs still readable**, historical versions included | 0 readable |
+| 2 | Same for an open restriction / purpose withdrawal | **2 readable** | 0 readable |
+| 3 | Fail-closed when no consent row exists at all | **readable** — fail-OPEN | 0 readable |
+| 4 | `audience_scope` on the row, enforced against the reader's role | one pack for everyone; a Coach is served the clinical record | a Coach's pack is a separate row that cannot hold clinical content |
+| 5 | `generated_by_user` from `auth.uid()` inside an RPC | `generated_by` is free text a service-role caller supplies | service-role caller refused; practitioner refused; administrator attributed to themselves |
+| 6 | `source_latest_at` / `source_item_count` | nothing can tell a practitioner the record moved under the pack | staleness reported in the workspace |
+
+**Verification:** `packages/db/src/cockpit/concurrency/reviewPack0077.mjs`
+against real PostgreSQL 17.6, loopback 55432, synthetic fixtures.
+**23/23 with 0077, 19/23 without.** The Coach is provisioned through the real
+0072 non-clinical eligibility spine — the first run was refused with
+`scope_missing`, which is the spine working.
+
+**A harness correction worth recording.** The attribution scenario first
+"passed" on `permission denied for function`. That refusal does not exist in
+Production: Supabase grants `service_role` EXECUTE on functions in `public`
+regardless of what a migration writes. Verified against the live catalogue —
+`set_testing_mode`, `load_test_cast` and `clear_test_cast` all grant
+`authenticated` only, and all three report
+`has_function_privilege('service_role', …, 'EXECUTE') = true`. The harness now
+grants it too, asserts the raise inside the function, **and asserts the grant is
+present**, so the scenario cannot pass again by the refusal it is meant to
+reject.
+
+### Retrieval: four outcomes where there was one null
+
+`getReviewPackForCase` returns `null` for an absent pack, an unauthorised
+reader and a failed query alike. A practitioner shown "no information recorded"
+when the truth is "you are not authorised" or "the read failed" is being told
+something false about their client. `fetchReviewPack` returns `pack`,
+`empty_record`, `not_authorised` or `read_failed`, and the Synopsis page renders
+each differently. RLS cannot distinguish the middle two by itself — both are
+zero rows — so it asks a second question the reader is already allowed to ask:
+do they hold active work or an un-ended team role on this case?
+
+### A structural guard earned its keep again
+
+The first version of `generateProfessionalPack.ts` resolved session ids itself,
+and `caseTakingSignOffPath.structure.test.ts` failed it for naming
+`case_taking_sessions` outside the canonical path. **Correctly.** The read moved
+into `caseTakingStore.loadAllEntriesForCase`, the module that owns the 0066
+tables. No exemption was added.
+
+---
+
+## 4f — E8 RESOLVED: the practitioner rate, recovered (14 December 2026)
+
+**Source:** `NI-Commercial-Architecture-v1.0.docx`, 27 October 2026, section
+"Rate benchmarks". Held at
+`G:\My Drive\00_MASTER\05_OUR-SHARED\Our-Companies\Natural-Intelligence\Project-Documents\Strategy and Architecture`.
+Found via `00_FILE-FINDER.csv` per the Founder's filing rules; nothing on `G:`
+was moved, renamed or written.
+
+> "The first contracted practitioner accepted **£30/hour** for the first five to
+> ten cases with time tracked, having opened at **£40–60 per record review**.
+> The £30 figure is a pilot rate, not a market rate. **Models should be built on
+> the opening anchor, not the goodwill one.**"
+
+**The directive matters as much as the number.** £30/hour is real, authorised
+and bounded to five to ten cases with one practitioner. The planning rate is
+the anchor, **£40–60**.
+
+### Other commercial rules recovered from the same document
+
+| Rule | Consequence |
+|---|---|
+| "Membership discounts never reduce practitioner pay. Discount comes out of NI margin." | A member episode costs the same in practitioner time; the **whole** discount lands on contribution |
+| "A priced 'consultation hour' is never the hour." | Confirms `PRACTITIONER_TIME_ALLOWANCES` — preparation, reading, authoring, safety review, corrections, signing, follow-up |
+| "Warning at 80% of allowance. Work beyond the allowance requires approval **before it is incurred**." | Now enforced in `costEpisode` |
+| "Coordination is a product feature, not overhead… never a client-facing line item." | Coordination is a cost, never a quoted line |
+| NI corporate PI and cyber cover "currently unquoted and open" | **Every contribution figure below is before this cost** |
+| "NI is to be principal for NI-sourced care." | VAT turnover is the **gross client price**, not a commission |
+
+### VAT — quoted, never computed
+
+Not registered. Threshold £90,000, standard rate 20%. Health services are exempt
+only where provided by an appropriately **statutorily registered** health
+professional within that profession; therapists not on a qualifying statutory
+register generally cannot use it. NI will make **mixed supplies**, so no blanket
+conclusion is drawn. **The sharp point:** as principal, taxable turnover is the
+gross client price, so the threshold "is reached materially sooner than an
+agency model would reach it. The adviser question therefore has a volume
+deadline attached, not a calendar one." `VAT_POSITION` records this verbatim and
+`vatThresholdHeadroom` warns at 80% of £90,000. **No code returns a VAT figure.**
+
+### Break-even, from the catalogue (practitioner cost only)
+
+| Service | Standard | Member | Authorised min | BE/hr std | BE/hr mem |
+|---|---|---|---|---|---|
+| Initial Care Review | £249 | £225 | 120 | **£125** | £113 |
+| Follow-up Review | £125 | £110 | 60 | **£125** | £110 |
+| Focused Check-in | £70 | £60 | 30 | **£140** | £120 |
+| Specialist Contribution | £95 *(floor)* | £85 *(floor)* | 60 | **£95** | £85 |
+
+### Contribution at each sensitivity rate — standard price
+
+| Service | £30/hr | £40/hr | £45/hr | £60/hr | £75/hr | £90/hr |
+|---|---|---|---|---|---|---|
+| Initial Care Review | £189 (76%) | £169 (68%) | £159 (64%) | £129 (52%) | £99 (40%) | £69 (28%) |
+| Follow-up Review | £95 (76%) | £85 (68%) | £80 (64%) | £65 (52%) | £50 (40%) | £35 (28%) |
+| Focused Check-in | £55 (79%) | £50 (71%) | £48 (68%) | £40 (57%) | £33 (46%) | £25 (36%) |
+| Specialist Contribution | £65 (68%) | £55 (58%) | £50 (53%) | £35 (37%) | £20 (21%) | **£5 (5%)** |
+
+### Member-price economics, verified separately as the brief asks
+
+At the member price a Specialist Contribution is **£85 against 60 authorised
+minutes**:
+
+| Rate | Member contribution |
+|---|---|
+| £30/hr | £55 (65%) |
+| £40/hr | £45 (53%) |
+| £60/hr | £25 (29%) |
+| £75/hr | £10 (12%) |
+| £90/hr | **−£5 (loss)** |
+
+**At the anchor the prices work comfortably. The one that does not scale is
+Specialist Contribution**: a £95/£85 **floor** against 60 minutes breaks even at
+£95/£85 per hour, so a specialist paid at the top of the sensitivity range is
+delivered at or below cost. Because it is a floor and not an entitlement, wider
+scope must **raise the charge**, not absorb the time. `costEpisode` reports the
+floor as a problem on every such episode.
+
+**No price change is proposed.** The brief says not to reopen the pricing
+architecture without evidence of a genuine commercial issue, and at the
+£40–60 anchor there is none.
+
+### What the module refuses
+
+- **No organisation-wide default rate.** The private network is individually
+  contracted; `lookupAgreedRate` returns `known: false` with the reason, and a
+  test fails if a default appears.
+- **An unpriced contribution is listed, costed at zero, and the episode is
+  marked `incomplete`** with the reason. A figure computed by pretending an
+  unpaid practitioner was free is a false profitability claim.
+- **A bounded rate past its case limit** is reported as no longer reliable.
+
+### E-register updates
+
+| # | Was | Now |
+|---|---|---|
+| E5 | agreed remuneration — blocked by D1 | **pilot rate recovered**; still needs a rate per contracted practitioner |
+| E8 | the one number every figure depends on | **RESOLVED** — £30 pilot, £40–60 anchor, source cited |
+| E9 | — | **NEW: NI corporate PI and cyber cover is unquoted.** Every contribution figure is before it. **FOUNDER** |
