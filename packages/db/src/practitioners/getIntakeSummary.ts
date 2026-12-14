@@ -1,9 +1,33 @@
 // ─── packages/db/src/practitioners/getIntakeSummary.ts ───────────────────────
 // Returns a structured intake summary for the Client Summary panel.
 //
-// Uses authenticated client — RLS (practitioners_read_assigned_client,
-// migration 0048) enforces practitioner-scoped access on intake_responses
-// and intake_answers. Q6 Option A closed.
+// ⚠ RETURNS NOTHING FOR A PRACTITIONER TODAY. Read this before using it.
+//
+// This header used to say that RLS (practitioners_read_assigned_client,
+// migration 0048) enforced practitioner-scoped access on intake_responses and
+// intake_answers, and that Q6 Option A was closed. Both were true once.
+//
+// Migration 0052 DROPPED those five policies, and 0052 IS APPLIED
+// (20260919215426) — even though its own file still carries the line
+// "⚠ COMMITTED AS A FILE ONLY — NOT YET APPLIED". 0052 states a coupling
+// rule in its first paragraph: apply it ONLY together with the de-identified
+// review-pack rollout, because "applying it alone removes practitioner access
+// with nothing to replace it".
+//
+// It was applied alone. practitioner_review_packs exists with its RLS, and
+// NOTHING GENERATES A PACK — no insert of that table exists anywhere in
+// apps/ or packages/.
+//
+// Measured against Production: a practitioner with real work history on a
+// case sees 0 rows in intake_answers, intake_responses, biomarker_results,
+// lab_reports AND practitioner_review_packs. So this function, called with
+// the authenticated client as the care workspace calls it, returns an empty
+// summary rather than an error — which is why nothing has flagged it.
+//
+// Restoring access is a reserved decision, not a bug fix: it means either a
+// new migration granting case-team practitioners a scoped read, or building
+// the review-pack generator the safety floor assumes. See the Master Mission
+// ledger, item D10.
 //
 // Queries:
 //   1. intake_responses — top-level structured fields (most recent row for member)

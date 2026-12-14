@@ -133,8 +133,13 @@ if (want('tests')) {
     record('unit tests', false, 'packages/db not found in the workspace')
   } else {
     const r = await run('npx', ['vitest', 'run', '--reporter=basic'], db.dir)
-    const t = plain(r.out).match(/Tests\s+(\d+) passed/)
-    const failed = plain(r.out).match(/Tests\s+.*?(\d+) failed/)
+    // vitest puts FAILURES FIRST: "Tests  1 failed | 1727 passed". A pattern
+    // anchored on "Tests <n> passed" therefore matches nothing the moment
+    // anything fails, and the run gets reported as "NO TESTS EXECUTED" — the
+    // right outcome for the wrong reason, which sends the next person looking
+    // in the wrong place. Match either order.
+    const t = plain(r.out).match(/Tests\s+(?:\d+ failed\s*\|\s*)?(\d+) passed/)
+    const failed = plain(r.out).match(/Tests\s+(\d+) failed/)
     const files = plain(r.out).match(/Test Files\s+(\d+) passed/)
     if (!t) {
       record('unit tests', false, 'no test count in the output — NO TESTS EXECUTED')

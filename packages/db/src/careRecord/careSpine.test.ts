@@ -87,9 +87,16 @@ describe('the spine is declared honestly', () => {
   })
 
   it('states a caveat where one is true rather than claiming the step is clean', () => {
-    // 0066 is applied but the Cockpit does not write through it. Saying so is
-    // the difference between "persistence exists" and "persistence is used".
-    expect(spineStep('preserve_for_synopsis').caveat).toContain('live and dormant')
+    // This test used to pin "live and dormant" — 0066 applied, the Cockpit not
+    // writing through it. The Cockpit writes now, so that caveat became false
+    // and the test correctly failed. The point of the test is that step 10
+    // names a REAL remaining obstacle rather than reporting clean, so it now
+    // pins the obstacle that is actually there: a practitioner has no
+    // permitted read of the client intake, which leaves a practitioner-facing
+    // synopsis with no source for most of its sections.
+    expect(spineStep('preserve_for_synopsis').caveat).toContain('cannot')
+    expect(spineStep('preserve_for_synopsis').caveat).toContain('D10')
+    expect(spineStep('preserve_for_synopsis').caveat).not.toContain('live and dormant')
     expect(spineStep('review_safety').caveat).toContain('silence never reads as a No')
   })
 })

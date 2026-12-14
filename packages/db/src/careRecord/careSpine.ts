@@ -147,8 +147,10 @@ export const CARE_SPINE: readonly CareSpineStepInfo[] = [
     description: 'Preserve the record for Synopsis and care delivery',
     implementedBy: 'migration 0066 persistence + intakeV2/synopsis.buildFactualSynopsis',
     implementation: 'implemented',
-    caveat: 'Migration 0066 IS applied to production, but the Cockpit does not yet write ' +
-           'through it — the persistence is live and dormant.',
+    caveat: 'The Cockpit now writes through 0066, and projectSynopsisInput assembles the ' +
+           'builder\'s input from a real case. What is NOT resolved: a practitioner cannot ' +
+           'read the client intake at all (ledger D10), so a synopsis for a practitioner ' +
+           'has no permitted source for most of its sections.',
   },
 ] as const
 
