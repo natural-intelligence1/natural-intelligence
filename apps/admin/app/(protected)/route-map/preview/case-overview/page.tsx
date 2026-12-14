@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import { SyntheticBanner, C, Shell, Card, Line, Inert, Chip, CASE } from '../_connected/shared'
 import { buildSinceLastReview } from '@natural-intelligence/db/intakeV2'
 import type { DatedUpdate } from '@natural-intelligence/db/intakeV2'
+import { displayFont, bodyFont } from '../_connected/fonts'
 
 // ─── SCREEN B — Practitioner case overview (synthetic preview) ───────────────
 // "Since last review" is the hero: factual deltas only, each one dated and
@@ -15,13 +15,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const displayFont = Cormorant_Garamond({
-  subsets: ['latin'], weight: ['300', '400', '500', '600'], style: ['normal', 'italic'],
-  display: 'swap', variable: '--font-display',
-})
-const bodyFont = DM_Sans({
-  subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-body',
-})
 
 const UPDATES: DatedUpdate[] = [
   { id: 'u1', at: '2026-09-22T08:10:00.000Z', authorRole: 'client', authorId: 'rowan',

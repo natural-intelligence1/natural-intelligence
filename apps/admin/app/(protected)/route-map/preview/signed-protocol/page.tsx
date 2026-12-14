@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import { SyntheticBanner, C, Shell, Card, Inert, CASE, PROTOCOL_ACTIONS } from '../_connected/shared'
+import { displayFont, bodyFont } from '../_connected/fonts'
 
 // ─── SCREEN C — Signed protocol → DailyPath (synthetic preview) ──────────────
 // Shows the versioning contract and the hand-off a signed action makes into
@@ -17,13 +17,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const displayFont = Cormorant_Garamond({
-  subsets: ['latin'], weight: ['300', '400', '500', '600'], style: ['normal', 'italic'],
-  display: 'swap', variable: '--font-display',
-})
-const bodyFont = DM_Sans({
-  subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-body',
-})
 
 const VERSIONS = [
   { v: 3, state: 'Current', signedBy: 'Amara Okafor', at: '2026-09-18', note: 'Evening magnesium added after sleep discussion.' },

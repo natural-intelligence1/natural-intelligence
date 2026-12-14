@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import { SyntheticBanner, C, display, body, Shell, Card, Inert, ChoiceChip, FOCUS_RING, CASE, PROTOCOL_ACTIONS } from '../_connected/shared'
+import { displayFont, bodyFont } from '../_connected/fonts'
 
 // ─── SCREEN A — Client Today (synthetic preview) ─────────────────────────────
 // One agreed next action from a SIGNED protocol, not a grid of unrelated
@@ -12,13 +12,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const displayFont = Cormorant_Garamond({
-  subsets: ['latin'], weight: ['300', '400', '500', '600'], style: ['normal', 'italic'],
-  display: 'swap', variable: '--font-display',
-})
-const bodyFont = DM_Sans({
-  subsets: ['latin'], weight: ['400', '500', '600'], display: 'swap', variable: '--font-body',
-})
 
 const TABS = ['Today', 'My Plan', 'My Health', 'My Team'] as const
 
