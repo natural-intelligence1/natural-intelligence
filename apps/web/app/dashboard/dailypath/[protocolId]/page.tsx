@@ -30,13 +30,21 @@ export default async function ProtocolDetailPage({ params }: PageProps) {
   const adminClient = createAdminClient()
 
   // Fetch the protocol (gated to member)
-  const { data: rawProtocol } = await adminClient
+  // `paused_at` WAS SELECTED HERE AND DOES NOT EXIST ON THE TABLE. PostgREST
+  // rejects a select naming an unknown column; the error was discarded by
+  // destructuring only `data`, and the null that followed fell straight into
+  // notFound() — so this page returned 404 for EVERY programme a client tried
+  // to open, and did it in a way that read as "no such programme" rather than a
+  // fault. The column was never used in the render. A failed read and an absent
+  // programme are now distinguishable: one throws, the other is still 404.
+  const { data: rawProtocol, error: protocolErr } = await adminClient
     .from('member_protocols')
-    .select('id, name, status, started_at, paused_at, template_id, protocol_templates(duration_weeks, description, root_cause_key, root_causes(name, colour))')
+    .select('id, name, status, started_at, template_id, protocol_templates(duration_weeks, description, root_cause_key, root_causes(name, colour))')
     .eq('id', params.protocolId)
     .eq('member_id', user.id)
-    .single()
+    .maybeSingle()
 
+  if (protocolErr) throw new Error(`Could not load this programme: ${protocolErr.message}`)
   if (!rawProtocol) notFound()
 
   const protocol = rawProtocol as any

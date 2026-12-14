@@ -3,6 +3,25 @@
 import { revalidatePath } from 'next/cache'
 import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
 
+// ── TWO DEFECTS FIXED HERE, BOTH LIVE IN PRODUCTION ─────────────────────────
+//
+// 1. `paused_at` DOES NOT EXIST on member_protocols. 0059 recorded exactly that
+//    ("from migration 0029 does not exist live") and the live column list
+//    confirms it. PostgREST rejects a whole statement naming an unknown column,
+//    and every call here discarded the error — so Pause and Resume reported
+//    success and changed nothing, status included. `status` carries the state.
+//
+// 2. Every write was scoped by member_id ALONE. Two different things live in
+//    member_protocols: a client-chosen template programme (no case) and a
+//    practitioner's clinical Protocol (case-linked, versioned, signed). Without
+//    `case_id is null`, a client starting a programme would archive their own
+//    signed clinical Protocol — and the 0059 signed-immutability trigger would
+//    NOT stop it, because `status` is not in its frozen column list. Nothing
+//    is harmed today only because no clinical Protocol exists yet, which is
+//    why this is fixed before Protocol delivery rather than after.
+//
+// Errors are now read and thrown. A write that changes nothing must say so.
+
 // ─── startProtocol ────────────────────────────────────────────────────────────
 export async function startProtocol(templateId: string): Promise<void> {
   const supabase = createServerSupabaseClient()
@@ -11,12 +30,22 @@ export async function startProtocol(templateId: string): Promise<void> {
 
   const adminClient = createAdminClient()
 
-  // Archive any existing active protocol
-  await adminClient
+  // Archive any existing active SELF-SERVE programme.
+  //
+  // `case_id is null` is the whole point of this filter. Two different things
+  // live in member_protocols: a client-chosen template programme (no case) and a
+  // practitioner's clinical Protocol (case-linked, versioned, signed). Without
+  // the filter, a client starting a programme would archive their own signed
+  // clinical Protocol — and the 0059 signed-immutability trigger would NOT stop
+  // it, because `status` is not in its frozen column list. Nothing is harmed
+  // today only because no clinical Protocol exists yet.
+  const { error: archiveErr } = await adminClient
     .from('member_protocols')
     .update({ status: 'archived' })
     .eq('member_id', user.id)
     .eq('status', 'active')
+    .is('case_id', null)
+  if (archiveErr) throw new Error(`Could not archive the previous programme: ${archiveErr.message}`)
 
   // Fetch template
   const { data: template, error: tErr } = await adminClient
@@ -179,11 +208,13 @@ export async function pauseProtocol(protocolId: string): Promise<void> {
   if (!user) throw new Error('Unauthenticated')
 
   const adminClient = createAdminClient()
-  await adminClient
+  const { error } = await adminClient
     .from('member_protocols')
-    .update({ status: 'paused', paused_at: new Date().toISOString() })
+    .update({ status: 'paused' })
     .eq('id', protocolId)
     .eq('member_id', user.id)
+    .is('case_id', null)
+  if (error) throw new Error(`Could not pause the programme: ${error.message}`)
 
   revalidatePath('/dashboard/dailypath')
   revalidatePath('/dashboard')
@@ -196,11 +227,13 @@ export async function resumeProtocol(protocolId: string): Promise<void> {
   if (!user) throw new Error('Unauthenticated')
 
   const adminClient = createAdminClient()
-  await adminClient
+  const { error } = await adminClient
     .from('member_protocols')
-    .update({ status: 'active', paused_at: null })
+    .update({ status: 'active' })
     .eq('id', protocolId)
     .eq('member_id', user.id)
+    .is('case_id', null)
+  if (error) throw new Error(`Could not resume the programme: ${error.message}`)
 
   revalidatePath('/dashboard/dailypath')
   revalidatePath('/dashboard')
@@ -213,11 +246,13 @@ export async function abandonProtocol(protocolId: string): Promise<void> {
   if (!user) throw new Error('Unauthenticated')
 
   const adminClient = createAdminClient()
-  await adminClient
+  const { error } = await adminClient
     .from('member_protocols')
     .update({ status: 'archived' })
     .eq('id', protocolId)
     .eq('member_id', user.id)
+    .is('case_id', null)
+  if (error) throw new Error(`Could not end the programme: ${error.message}`)
 
   revalidatePath('/dashboard/dailypath')
   revalidatePath('/dashboard')
