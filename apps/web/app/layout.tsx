@@ -8,6 +8,7 @@ import { createServerSupabaseClient } from '@natural-intelligence/db'
 import { NavMobile } from '@/components/nav-mobile'
 import { LogoutButton } from '@/components/logout-button'
 import { CookieBanner } from '@/components/cookie-banner'
+import { statutoryDisclosure } from '@/lib/companyDetails'
 
 export const metadata: Metadata = {
   title: {
@@ -52,8 +53,15 @@ export const metadata: Metadata = {
   },
 }
 
+// The approved handover nav is: NI Care · Membership · Workshops · NI Knowledge
+// · Our impact — and it carries NO Directory, which matches the Founder's
+// withdrawal of public directory discovery. It is not adopted wholesale yet
+// because NI Care and Our impact do not exist, and the brief requires every
+// navigation link to reach a valid destination. Membership joins now; the rest
+// follow their pages, and Directory leaves with them.
 const navLinks = [
-  { label: copy.nav.directory, href: '/directory' },
+  { label: copy.nav.directory,  href: '/directory' },
+  { label: copy.nav.membership, href: '/membership' },
   { label: copy.nav.workshops, href: '/workshops' },
   { label: copy.nav.resources, href: '/resources' },
   { label: copy.nav.about,     href: '/about' },
@@ -220,8 +228,18 @@ export default async function RootLayout({
               <p className="text-xs text-text-muted leading-relaxed max-w-3xl">{copy.brand.safetyNotice}</p>
             </div>
 
+            {/*
+              Statutory disclosure. A limited company must state its registered
+              name, number and registered office where it trades online, and
+              until today this site stated none of them. Verified at the register,
+              not taken from the handover, which carried "[Company no.]" and
+              "[Registered office]" as placeholders. See lib/companyDetails.ts.
+            */}
             <div className="border-t border-border-muted pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <p className="text-xs text-text-muted">{copy.brand.copyright}</p>
+              <div className="space-y-1">
+                <p className="text-xs text-text-muted">{copy.brand.copyright}</p>
+                <p className="text-xs text-text-muted">{statutoryDisclosure()}</p>
+              </div>
               <div className="flex gap-4">
                 <Link href="/legal/terms" className="text-xs text-text-muted hover:text-text-primary transition-colors">
                   {copy.footer.legal.terms}

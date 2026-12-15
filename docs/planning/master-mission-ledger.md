@@ -1871,3 +1871,72 @@ files is a piece of work, and it is now the strongest candidate for the next
 verification task — those thirty cover negative RLS, the signing protections and
 practitioner authority, which is to say most of what the authority architecture
 claims.
+
+---
+
+## §9 — W2 begins: Membership & pricing, and two things found by building it
+
+### The page
+
+`/membership` is built from the handover's approved COPY.md wording, verbatim,
+with the held percentage claim substituted. Every figure comes from the typed
+catalogue in `@natural-intelligence/db/pricing` — the same one the Founder's
+admin preview reads — so a price cannot drift between the public page and the
+internal record. No JavaScript: the FAQ is native `<details>`.
+
+Verified in a real browser, not asserted: renders at 1440 and at 375, **no
+horizontal overflow** (`scrollWidth` 375 = `innerWidth` 375, zero offending
+elements), the care table reflows to stacked rows with per-cell labels on a
+phone, and the three tiers show £0 / £19 a month / £190 a year read from the
+catalogue.
+
+W1's shared components turned out to exist already — header, compact mobile
+nav, footer and cookie banner are in the root layout. They were not rebuilt.
+
+### The held claim, and a guard that does not trust markers
+
+`lib/heldCopy.ts` keeps both the approved wording and the unquantified
+substitute that actually renders, with what each is blocked on. `lib/heldCopy.
+test.ts` scans every source file in `app`, `components` and `lib` for the claim
+— deliberately **not** looking for a `data-held` attribute, because the design
+source's own "100%" orb carries none.
+
+It earned itself immediately: it failed on the first draft of the membership
+page's own header comment, which quoted the claim it was explaining. The comment
+was reworded rather than the test weakened. A claim sitting in a comment is one
+copy-paste from the markup.
+
+### `/membership` redirected to sign-in, which is the right default
+
+The middleware's `PUBLIC_ROUTES` is an allow-list, so a new page is invisible
+until somebody names it. That is exactly the posture Release A needs — a public
+page is a deliberate act — and it is worth recording as a thing that works
+rather than a thing that broke. `/membership` is now named, and in the sitemap.
+
+**The approved nav has no Directory.** The handover's header is NI Care ·
+Membership · Workshops · NI Knowledge · Our impact, which matches the Founder's
+withdrawal of public directory discovery. It is not adopted wholesale yet because
+NI Care and Our impact do not exist and the brief requires every navigation link
+to reach a valid destination. Membership joins now; Directory leaves when its
+replacements land.
+
+### `font-normal` does nothing in this codebase
+
+The design system replaces Tailwind's weight scale with its own —
+light / regular / medium / semibold / bold. There is no `normal`, so
+`font-normal` emits no CSS whatsoever. It fails silently: the markup says "not
+bold", nothing happens, and the element keeps what it inherited.
+
+On this page it left a table cell's description inheriting the browser's bold
+`<th>` at weight **700** where the markup plainly asked for 400. It was found by
+reading a computed style in the browser, not by looking — which is the trouble
+with a class that does nothing: no error, no warning, and the result looks
+deliberate.
+
+Thirteen occurrences existed across seven files. Four were mine and are fixed
+(confirmed in the browser: 400 and 600, not 700 and 600). The other nine are
+recorded as a debt list in `lib/deadClasses.test.ts`, which fails on a
+fourteenth. They are **not** fixed in this pass on purpose: most sit inside `<p>`
+where inheriting 400 anyway makes them harmless, and three are on live clinical
+screens — intake, LifeTracker, RootFinder — which should not be restyled in the
+same change as a website page, and deserve their own visual check.

@@ -15,6 +15,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: 'https://natural-intelligence.uk/membership',
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.9,
+    },
+    {
       url: 'https://natural-intelligence.uk/workshops',
       lastModified: new Date(),
       changeFrequency: 'weekly',

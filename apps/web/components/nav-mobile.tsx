@@ -46,6 +46,9 @@ export function NavMobile({ isLoggedIn }: NavMobileProps) {
             <Link href="/directory" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.directory}
             </Link>
+            <Link href="/membership" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
+              {copy.nav.membership}
+            </Link>
             <Link href="/workshops" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.workshops}
             </Link>

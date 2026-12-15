@@ -7,6 +7,10 @@ const PUBLIC_ROUTES = [
   '/auth/callback', '/auth/login', '/auth/signup',
   '/auth/forgot-password', '/auth/update-password',
   '/directory', '/workshops', '/resources', '/community',
+  // Public marketing. The allow-list fails closed, so a new page redirects to
+  // sign-in until it is named here — which is the right default and is why
+  // /membership did so on its first load.
+  '/membership',
   '/about', '/apply', '/support',
   '/legal/terms', '/legal/privacy', '/legal/cookies',
   // Living Galaxy QA/reference route. Public so Preview reviewers and the
