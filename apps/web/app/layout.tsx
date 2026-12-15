@@ -1,31 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
-import { DM_Sans, Cormorant_Garamond, JetBrains_Mono } from 'next/font/google'
+import { dmSans, cormorantGaramond, jetbrainsMono } from './fonts'
 import './globals.css'
 import { copy } from '@/lib/copy'
-
-const dmSans = DM_Sans({
-  subsets:  ['latin'],
-  variable: '--font-dm-sans',
-  weight:   ['300', '400', '500', '600'],
-  display:  'swap',
-})
-
-const cormorantGaramond = Cormorant_Garamond({
-  subsets:  ['latin'],
-  variable: '--font-display',
-  weight:   ['300', '400', '500', '600'],
-  style:    ['normal', 'italic'],
-  display:  'swap',
-})
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets:  ['latin'],
-  variable: '--font-mono',
-  weight:   ['400', '500'],
-  display:  'swap',
-})
 import { createServerSupabaseClient } from '@natural-intelligence/db'
 import { NavMobile } from '@/components/nav-mobile'
 import { LogoutButton } from '@/components/logout-button'

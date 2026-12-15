@@ -1402,3 +1402,155 @@ Searched: no repo doc, and `search_session_transcripts` finds no session contain
 `NI_Website_Design_Handover_Final.zip` **is** present (Downloads, 14 Dec 22:01, 1.86 MB)
 and has not been opened. The addendum's protective sections need no design and are
 being executed; W0–W9 implementation cannot start from an addendum alone.
+
+---
+
+## §5 — 15 December: Website mission W0, the actual platform reconciled
+
+The full W0–W9 Website Implementation & Commercial Launch Mission (consolidated
+edition, 15 December) arrived and is saved verbatim at
+`docs/planning/website-implementation-mission.md`. Branch for the work:
+`release/website-release-a`, cut from canonical main at `24bf1cc`.
+
+### Catalogue verified independently
+
+Not taken from the previous report. Queried live:
+
+| | |
+|---|---|
+| `count(*) from supabase_migrations.schema_migrations` | **80** |
+| latest version | `20261215004556` |
+| latest name | `lead_may_write_the_protocol` |
+| frozen migrations present (`case_events_client_authorship`, `protocol_versioning`) | **0** |
+| protocols / case team roles | 0 / 0 |
+
+### The public surface that exists today
+
+41 page routes in `apps/web`. Public: `/`, `/about`, `/community`, `/resources`
+(+ `/resources/[id]`), `/workshops` (+ `/workshops/[slug]`), `/directory`
+(+ `/directory/[id]`), `/apply`, `/support`, `/welcome`, `/labs/galaxy`,
+`/legal/{privacy,terms,cookies}`, and the auth routes. Three API routes:
+`/api/apply`, `/api/support`, `/api/notify`.
+
+Against the ten handover screens, Release A is **missing**: NI Care, Membership &
+pricing, Social impact, the Join journey, NI Knowledge as designed, the member
+home, and the NI Care request page. The homepage exists but predates the
+handover.
+
+### W6 — the directory audit, done at the database, not at the link
+
+The mission is explicit that *hiding a navigation link is not access control*, so
+the question was asked of PostgreSQL rather than of the routes. Every policy on
+`public.practitioners`:
+
+| Policy | Command | Roles | USING |
+|---|---|---|---|
+| `practitioners_service_all` | ALL | `{public}` | `auth.role() = 'service_role'` |
+| `practitioner_self_select` | SELECT | `{public}` | `id = auth.uid()` |
+
+There is **no anonymous read and no cross-practitioner read**. An ordinary
+authenticated account sees nothing but its own row; `anon` satisfies neither
+expression. The withdrawal is genuinely enforced. `practitioner_credentials`,
+`practitioner_indemnity`, `practitioner_scope` and
+`practitioner_agreement_acceptances` are admin-or-service only; no web route
+reads `practitioners` outside `/dashboard/practitioner` and `/dashboard/profile`,
+both self-scoped. `practitioner_agreements` is anon-readable with `qual = true`,
+which is correct and deliberate: it holds only `category / version / title / body
+/ is_current`, the agreement text an applicant must be able to read before
+signing. No per-practitioner data, no rates.
+
+**What was actually leaking was discovery, not data.** `apps/web/app/sitemap.ts`
+advertised `/directory` at `priority: 0.9, changeFrequency: 'daily'` — the
+strongest signal on the whole site — for a page the Founder has withdrawn. And
+`robots.txt` was a bare `Allow: /`, offering `/dashboard/`, `/auth/` and
+`/labs/` to every crawler. Both fixed on this branch: the sitemap entry is gone,
+the directory page carries `robots: { index: false, follow: true }` so inbound
+links still resolve, and `robots.txt` now disallows the authenticated surfaces,
+`/api/` and `/directory`.
+
+### W4 — the existing interest-capture storage, and why it is not enough
+
+`prospectus_enquiries` exists and is close in spirit: `interests[]`, `timing`,
+`contact_name`, `email`, `phone`, `marketing_opt_in` defaulting to **false**
+(exactly what D5 demands), `follow_up_status`, `needs_manual_review`, admin-only
+RLS. But it is shaped for **organisation** enquiries: `organisation_type`,
+`audience`, `size_band`, `organisation_name` and `role` are all `NOT NULL`. An
+individual registering interest in NI Membership would have to have five
+placeholder organisation values invented for them. That is a different misuse
+from the clinical-table misuse the mission forbids, but it is still misuse, and
+it would poison the admin view. `support_requests` is closer in shape but is a
+help desk, with `description NOT NULL` and an urgency.
+
+So a minimal interest-capture table is genuinely needed. Its scope, access
+controls and retention go into the consolidated migration approval request, not
+into an applied migration.
+
+The write pattern to reuse already exists: `/api/support` and `/api/apply` both
+insert through the service role with server-validated fields and no public
+INSERT policy, which is why those tables carry no anon write path.
+
+### W5 — the 100% claim has NOT been removed from the design source
+
+The covering instruction states the public 100% membership contribution claims
+*"have now been removed from the design source."* In
+`NI_Website_Design_Handover_Final.zip` (14 Dec 22:01, the latest package) they
+have not. Five elements carry `data-held="social-impact-100"` —
+`home.html:141`, `impact.html:56`, `membership.html:80` and `:127`,
+`member.html:100` — each still containing the full claim, and `COPY.md` prints it
+four times.
+
+More to the point, and exactly why the mission says *do not rely exclusively on
+data-held attributes*: `impact.html:63` renders a 120px pearl orb whose entire
+content is the glyph **100%**, and `impact.html:73` lists a bullet reading
+`How "100%" was calculated`. **Neither carries `data-held`.** An implementation
+that filtered on the attribute would have shipped both. Release A will carry
+unquantified purpose statements instead, and the percentage stays out of the
+repository until the Founder approves it.
+
+### W1 — the design system is largely already here
+
+The handover's palette is the repository's palette: botanical `#1E2F24`, pine
+`#2E4636`, gold-tint `#D9BE86`, sage, and `warm[25] = #F8F6F2` is exactly the
+handover's page background. What differs is which cream is the page: the
+handover uses `#F8F6F2`, `apps/web` currently leads with `#F4ECDD`. That is a
+reconciliation, not a rebuild.
+
+### W1 / clinical §3 — the font dependency, resolved once
+
+`next/font/google` fetches from `fonts.googleapis.com` **at build time** and had
+broken three deployments. There were six loader sites across the three apps.
+All six are gone. Four **variable** font files now live in
+`packages/design-tokens/fonts` — DM Sans, Cormorant Garamond upright and italic,
+JetBrains Mono — 154 KB in total, each spanning its whole weight range, replacing
+twelve-plus static instances. Taken verbatim from Fontsource 5.3.1, all three
+families SIL OFL 1.1, the three licence texts committed beside them and the
+packages kept as devDependencies so the provenance is recorded and refreshable.
+Every app now calls `next/font/local` through one `app/fonts.ts`; the CSS
+variable names and weight ranges are unchanged, so no component had to move.
+`*.woff2` is pinned `binary` in `.gitattributes`.
+
+### What the handover actually contains
+
+Ten desktop boards and five mobile boards, the mobile ones being 390 × 844
+iframes of the **same** screens — so one responsive implementation, not two.
+`canvas.json` carries per-screen design notes and exact board dimensions.
+`COPY.md` is the final copy. Real content: the four Ilford workshops, the venue
+(15 Albert Road, IG1 1NG), the NI Care five-step flow, the price table, the
+membership tiers, the FAQ answers. Placeholders: every NI Knowledge article
+(`[Article title]`, `[Author name]`, `[credentials]`), the October workshop
+summary, the impact figures, and — the D4 gap — `Natural Intelligence Limited ·
+[Company no.] · [Registered office]`.
+
+### D4 — nothing is published today
+
+`grep` across `apps/web/app/legal` and `apps/web/components` for a company
+number, registered office, "Companies House" or "Limited" returns **nothing**.
+NI currently publishes no statutory disclosure at all. Recovering the real
+details from the incorporation documents and the registry is a genuine Release A
+blocker, as the mission says.
+
+### D3 — flags still unreadable
+
+Vercel returns 403 on the environment read. Not retried; the error's own
+guidance says not to. Five flag values remain unconfirmed, and per the mission an
+unreadable flag is not assumed OFF.

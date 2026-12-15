@@ -4,3 +4,11 @@
 # Production received. Git already stores these blobs with LF; this pins the
 # checkout to LF too, on every platform.
 *.sql text eol=lf
+
+# Font binaries. Without this, the *.sql rule above is the only explicit rule and
+# Git's own detection is relied on for everything else; woff2 files must never be
+# treated as text or line-ending conversion would corrupt them.
+*.woff2 binary
+*.woff  binary
+*.ttf   binary
+*.otf   binary

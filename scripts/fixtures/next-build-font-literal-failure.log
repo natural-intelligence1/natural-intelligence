@@ -1,0 +1,50 @@
+  ▲ Next.js 14.2.29
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+Failed to compile.
+
+./app/fonts.ts
+Error: 
+  [31mx[0m Font loader values must be explicitly written literals.
+    ,-[[36;1;4mC:\Projects\NI-MVP\natural-intelligence\apps\care\app\fonts.ts[0m:15:1]
+ [2m15[0m | const FONTS = '../../../packages/design-tokens/fonts'
+ [2m16[0m | 
+ [2m17[0m | export const dmSans = localFont({
+ [2m18[0m |   src:      `${FONTS}/dm-sans-latin-wght-normal.woff2`,
+    : [31;1m            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+ [2m19[0m |   variable: '--font-dm-sans',
+ [2m20[0m |   weight:   '300 600',
+ [2m21[0m |   display:  'swap',
+    `----
+
+  [31mx[0m Font loader values must be explicitly written literals.
+    ,-[[36;1;4mC:\Projects\NI-MVP\natural-intelligence\apps\care\app\fonts.ts[0m:23:1]
+ [2m23[0m | 
+ [2m24[0m | export const cormorantGaramond = localFont({
+ [2m25[0m |   src: [
+ [2m26[0m |     { path: `${FONTS}/cormorant-garamond-latin-wght-normal.woff2`, style: 'normal' },
+    : [31;1m            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+ [2m27[0m |     { path: `${FONTS}/cormorant-garamond-latin-wght-italic.woff2`, style: 'italic' },
+ [2m28[0m |   ],
+ [2m29[0m |   variable: '--font-display',
+    `----
+
+  [31mx[0m Font loader values must be explicitly written literals.
+    ,-[[36;1;4mC:\Projects\NI-MVP\natural-intelligence\apps\care\app\fonts.ts[0m:24:1]
+ [2m24[0m | export const cormorantGaramond = localFont({
+ [2m25[0m |   src: [
+ [2m26[0m |     { path: `${FONTS}/cormorant-garamond-latin-wght-normal.woff2`, style: 'normal' },
+ [2m27[0m |     { path: `${FONTS}/cormorant-garamond-latin-wght-italic.woff2`, style: 'italic' },
+    : [31;1m            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m
+ [2m28[0m |   ],
+ [2m29[0m |   variable: '--font-display',
+ [2m30[0m |   weight:   '300 600',
+    `----
+
+Import trace for requested module:
+./app/fonts.ts
+./app/layout.tsx
+
+
+> Build failed because of webpack errors

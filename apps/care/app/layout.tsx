@@ -1,21 +1,6 @@
 import type { Metadata } from 'next'
-import { DM_Sans, Cormorant_Garamond } from 'next/font/google'
+import { dmSans, cormorantGaramond } from './fonts'
 import './globals.css'
-
-const dmSans = DM_Sans({
-  subsets:  ['latin'],
-  variable: '--font-dm-sans',
-  weight:   ['300', '400', '500', '600'],
-  display:  'swap',
-})
-
-const cormorantGaramond = Cormorant_Garamond({
-  subsets:  ['latin'],
-  variable: '--font-display',
-  weight:   ['300', '400', '500', '600'],
-  style:    ['normal', 'italic'],
-  display:  'swap',
-})
 
 export const metadata: Metadata = {
   title: 'Natural Intelligence Care',

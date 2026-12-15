@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
-import { Cormorant_Garamond } from 'next/font/google'
+import { displayFont as cormorant } from '@/app/fonts'
 import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
 import {
   MEMBERSHIP, MEMBERSHIP_HEADLINE, MEMBERSHIP_YEARLY_NOTE, FAMILY_MEMBERSHIP_NOTE,
@@ -49,17 +49,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-  // Exposed as a CSS variable as well as a class, so the client panels and
-  // the SVG visuals reach the SAME loaded face. Without it the diagrams fell
-  // back to Georgia while the page headings used Cormorant, and the two
-  // drifted apart at exactly the sizes where the difference shows.
-  variable: '--ni-display',
-})
 
 const display = cormorant.className
 

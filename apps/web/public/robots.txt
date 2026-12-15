@@ -1,5 +1,21 @@
+# Natural Intelligence — public crawl policy
+#
+# Public pages are open. Authenticated surfaces, the sign-in flow and the
+# laboratory routes are withdrawn from discovery: they either redirect or hold
+# nothing a search engine should index. The practitioner directory is withdrawn
+# from public discovery (Website mission W6) — the URL still resolves so no
+# existing link breaks, but it is not advertised and the page sets noindex.
+
 User-agent: *
 Allow: /
+Disallow: /dashboard/
+Disallow: /auth/
+Disallow: /login
+Disallow: /signup
+Disallow: /welcome
+Disallow: /labs/
+Disallow: /directory
+Disallow: /api/
 
 User-agent: facebookexternalhit
 Allow: /

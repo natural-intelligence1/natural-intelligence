@@ -90,6 +90,39 @@ function workspace() {
 const MUST_TYPE_CHECK = ['admin', 'care', 'web', 'db', 'galaxy', 'ui']
 
 const results = []
+// The first genuinely informative line at or after an error marker. Next emits
+// "Failed to compile.", a blank line, the file name, then "Error:", and only
+// then the real message — so the cause is never on the marker line itself.
+const firstError = (raw) => {
+  const lines = plain(raw).split('\n')
+    .map((l) => l.replace(/^\s*[x\u2715\u2716\u00d7]\s*/, '').trim())
+  const at = lines.findIndex((l) =>
+    /^(error\b|failed to compile|type error|syntax error|module not found)/i.test(l))
+  if (at === -1) return 'see the build output above'
+
+  // Next names the file on its own line, then "Error:", then the cause. Keep
+  // the file as context but never return it on its own — a path is not a
+  // reason. Walk on until a line that actually says something.
+  let where = null
+  let what = null
+  for (const l of lines.slice(at)) {
+    const body = l.replace(/^error:?\s*/i, '').replace(/^failed to compile\.?$/i, '').trim()
+    if (!body || NOISE.test(body)) continue
+    if (!where && IS_PATH.test(body)) { where = body; continue }
+    if (IS_PATH.test(body)) continue
+    what = body
+    break
+  }
+  if (!what) return where ? where + " — see the build output above" : 'see the build output above'
+  return (where ? where + ": " + what : what).slice(0, 140)
+}
+
+// Box drawing, bare punctuation and code-frame rules carry no information.
+const NOISE = /^[-\u2500\u2502\u250c\u2514\u251c,.`|^~]+$/
+
+// A bare file path — informative as context, useless as a reason.
+const IS_PATH = /^\.{0,2}[\\/]?[\w.@\-[\]()]+(?:[\\/][\w.@\-[\]()]+)*\.(?:tsx?|jsx?|mjs|cjs|css|json)$/
+
 const record = (name, ok, detail) => {
   results.push({ name, ok, detail })
   console.log(`${ok ? '  PASS' : '  FAIL'}  ${name.padEnd(30)} ${detail}`)
@@ -168,8 +201,20 @@ if (want('build')) {
     if (!existsSync(bin)) { record(`build ${app.name}`, false, 'no next binary in this app'); continue }
     const r = await run('node', [bin, 'build'], app.dir)
     const routes = (plain(r.out).match(/^[┌├└]\s+[ƒ○●λ]/gm) ?? []).length
-    record(`build ${app.name}`, r.code === 0 && routes > 0,
-      r.code === 0 ? `${routes} routes` : `exit ${r.code} — ${(plain(r.out).match(/error[^\n]*/i) ?? ['see log'])[0].slice(0, 70)}`)
+    const buildOk = r.code === 0 && routes > 0
+    const why = routes === 0 && r.code === 0
+      ? 'exited 0 but compiled no routes'
+      : firstError(r.out)
+    record(`build ${app.name}`, buildOk, buildOk ? `${routes} routes` : `exit ${r.code} — ${why}`)
+    if (!buildOk) {
+      // Next prints a bare "Error:" and puts the cause on the lines BELOW it,
+      // so the old single-line regex reported "Error: " and nothing else — a
+      // failure with no cause, which is the one thing a release gate must
+      // never produce. Print what the build actually said.
+      console.log(`\n  --- ${app.name} build output (last 40 lines) ---`)
+      for (const line of plain(r.out).trimEnd().split('\n').slice(-40)) console.log('  ' + line)
+      console.log(`  --- ${app.name} build exit code: ${r.code} ---\n`)
+    }
   }
 }
 

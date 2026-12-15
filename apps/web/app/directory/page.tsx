@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   description:
     'Our practitioner directory is coming soon — we are onboarding and verifying ' +
     'practitioners before publishing it.',
+  // ─── Website mission W6 ─────────────────────────────────────────────────────
+  // Public directory discovery is withdrawn. The URL still resolves so inbound
+  // links do not break, but it is not indexed and not in the sitemap.
+  robots: { index: false, follow: true },
 }
 
 // ─── Directory-truth fix (Front Door Sprint) ──────────────────────────────────

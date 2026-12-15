@@ -14,8 +14,10 @@
 // design-token exercise reconciles them, which is not this pilot's job.
 //
 // Fonts come from NI's existing pipeline: apps/care/app/layout.tsx already
-// loads DM Sans and Cormorant Garamond (including italic) via next/font/google
-// as --font-dm-sans and --font-display. No binaries are bundled.
+// loads DM Sans and Cormorant Garamond (including italic) as --font-dm-sans and
+// --font-display. Since the Website mission's W1 both are served from the
+// repository (packages/design-tokens/fonts, SIL OFL 1.1) through
+// next/font/local, so no build fetches a third-party CDN.
 
 /** Colour tokens — intent → value, exactly as approved. */
 export const C = {

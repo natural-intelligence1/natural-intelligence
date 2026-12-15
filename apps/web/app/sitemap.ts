@@ -1,5 +1,11 @@
 import { MetadataRoute } from 'next'
 
+// ─── Website mission W6 / D6 ─────────────────────────────────────
+// The practitioner directory was advertised here at priority 0.9, changeFrequency
+// daily — the strongest discovery signal on the site — while the Founder has
+// withdrawn public directory discovery. The entry is removed. The URL still
+// resolves, so no inbound link breaks; the page itself carries noindex.
+
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
@@ -7,12 +13,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(),
       changeFrequency: 'weekly',
       priority: 1,
-    },
-    {
-      url: 'https://natural-intelligence.uk/directory',
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.9,
     },
     {
       url: 'https://natural-intelligence.uk/workshops',
