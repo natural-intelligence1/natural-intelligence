@@ -2266,3 +2266,116 @@ Two of my own mistakes on the way, both caught:
   string**, where `$$` is the escape for a literal `$`. The dollar-quotes
   collapsed to `$` and the whole shim stopped parsing. A replacer function
   fixes it. Worth remembering for every future SQL patch script in this repo.
+
+---
+
+# §13 — THE CONSOLIDATED FOUNDER PACK
+
+Everything that genuinely needs the Founder, in one place, each with what to do,
+where, and why it cannot be done without him. Routine engineering is **not**
+listed here. Current as of this session.
+
+## A. Four migrations, written and locally proven, none applied
+
+Catalogue stays **80**. Each has its own PGlite proof applying the real
+migration file, and each is applied individually with verification between.
+
+| # | What it does | Proof | Destructive statements |
+|---|---|---|---|
+| **0081** | A signed Protocol's status is clinical — stops service-role archival or alteration of signed content | 11/11 | none |
+| **0082** | Genuine clinical collection requires identity + ownership + consent + activation, not ownership alone | 20/20 | 6, all policy/trigger replacements with immediate successors |
+| **0083** | A table to hold interest registrations, with no column that could hold a symptom | 16/16 | none |
+| **0084** | An anonymous caller holds no clinical EXECUTE; two policies stop answering `true` | 9/9 | 2, both policy replacements |
+
+**What applying them changes for you, in plain terms:**
+
+- **0081** — nothing you can see. It closes a path by which the application's
+  own service role could alter a Protocol a practitioner had signed.
+- **0082** — nothing stops working. Every clinical row in Production belongs to
+  a test identity, so your walkthroughs continue. A **genuine** account cannot
+  begin clinical collection until you turn the switch on, which is the point.
+- **0083** — nothing until the interest form is built on it. `/membership/interest`
+  currently collects nothing on purpose.
+- **0084** — nothing you can see. Least privilege, not an incident.
+
+**Why it needs you:** applying a Production migration is reserved to you under
+§B3 of the Master Mission. Nothing else about these is outstanding.
+
+## B. Your company's details, for the footer that now carries them
+
+The footer publishes **Natural Intelligence Limited · Company number 12374971 ·
+Registered office 5 Felbrigge Road, Ilford, England, IG3 8DN** — verified at the
+register through the previous-name link to AUTOMATANTS LIMITED, because the
+register returns at least two other UK companies under near-identical names.
+
+Three things only you can settle:
+
+1. **Jurisdiction wording.** The register's overview page carries no such field
+   and your incorporation certificate is an image scan. "Registered in England
+   and Wales" is almost certainly right, but it is not published until you say
+   so — the clause is simply omitted rather than guessed.
+2. **Service address.** The registered office is residential. It is already
+   public on the register, but the website broadcasts it considerably further.
+3. **SIC codes**, before the confirmation statement due **22 December 2026**:
+   currently 69201 accounting, 70229 consultancy, 72190 R&D, 85590 education.
+   **None is a health activity.** There is a natural moment this week to change
+   that if NI's actual trade is about to be healthcare.
+
+## C. Administrative MFA — the genuine-data gate
+
+**Do:** enrol two factors at `admin.natural-intelligence.uk/security`, and store
+the recovery codes in `C:\_Vault-Secrets`.
+
+**Why:** an administrative session can reach every clinical record NI holds.
+Until that session is protected by more than a password, genuine family health
+data should not enter the system. This is a prerequisite, not a nice-to-have.
+
+## D. The four test aliases
+
+`ni-test-casetaker@`, `ni-test-lead@`, `ni-test-specialist@`,
+`ni-test-client@` — configured and reachable, then confirmed to me before any
+Production account is provisioned.
+
+**Why:** the authenticated end-to-end walkthrough cannot be run with invented
+addresses, and provisioning accounts on addresses that do not receive mail
+leaves unverifiable identities in Production.
+
+## E. The five environment flags
+
+Vercel still returns **403** on environment reads, so their actual Production
+values remain **unconfirmed**. Part D3 is explicit that an unreadable flag must
+not be inferred to be off, and it has not been.
+
+**Do:** either grant the integration environment-read access, or read the five
+values in the Vercel dashboard and paste them here.
+
+## F. Clinical validation A–D
+
+**Why it is not yours:** these are clinical judgements requiring a qualified
+practitioner. They should not be signed off by the Founder in that capacity.
+
+## G. Insurance
+
+Indemnity and cyber quotations. Required before genuine professional care, not
+before the website.
+
+## H. Six NI Knowledge articles
+
+Published, NI-authored, with no named practitioner and no body text. They are
+gated out of the public library on the branch. **Re-author or retire?**
+
+## I. A privacy question, not an engineering one
+
+`user_personalisation` holds `religion` and `biological_sex` — special category
+data under UK GDPR — and **6 of its 10 rows belong to people with no recorded
+consent**. That is existing data, not something a migration created.
+
+Deliberately not fixed in 0082: gating those columns would lock six people out
+of their own settings over a lawful-basis question that is yours. It belongs
+with the ICO registration and privacy-notice work in D5.
+
+## What is NOT waiting on you
+
+The website pages, the migrations' authorship, the audits, the test suites, the
+security corrections, the statutory footer, the held-copy register — all done or
+in progress, none of it blocked.
