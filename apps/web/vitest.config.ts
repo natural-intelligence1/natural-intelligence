@@ -1,10 +1,20 @@
 import { defineConfig } from 'vitest/config'
 
-// Unit tests for pure lib modules only (e.g. the event lifecycle).
-// Component/route testing is not in scope for this config.
+/*
+ * Two kinds of test live in this app and they need different environments.
+ *
+ *   lib/**  — pure modules. Node, no DOM.
+ *   app/**  — React hooks and components. jsdom.
+ *
+ * The include list used to be lib tests alone, which quietly left
+ * app/dashboard/intake/hooks/useIntakeAnswers.test.tsx running nowhere: it was
+ * on disk, it looked like coverage, and it had never executed once. The gate now
+ * fails when a test file is not collected, so narrowing this again is loud.
+ */
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['lib/**/*.test.ts'],
+    include: ['lib/**/*.test.ts', 'app/**/*.test.ts', 'app/**/*.test.tsx'],
+    environmentMatchGlobs: [['app/**/*.test.tsx', 'jsdom']],
   },
 })

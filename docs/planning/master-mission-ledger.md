@@ -1554,3 +1554,320 @@ blocker, as the mission says.
 Vercel returns 403 on the environment read. Not retried; the error's own
 guidance says not to. Five flag values remain unconfirmed, and per the mission an
 unreadable flag is not assumed OFF.
+
+### W2 — NI Knowledge was publishing six unsigned clinical articles
+
+The design source rules that every NI article shows a named author, credentials,
+a review date and the education-only line, and its own canvas note says the six
+older unsigned articles *"stay off until re-authored"*.
+
+They were not off. Queried live: **6 of 6** published `resources` rows have
+`author_id` NULL **and** `body` NULL, all published 2026-04-30 —
+*A Practitioner's Guide to the Elimination Diet*, *Reading Your Blood Work — What
+the Ranges Don't Tell You*, *Supplement Quality: What to Look For*, *The
+functional medicine approach to fatigue*, *Understanding your thyroid: beyond
+TSH*, *The gut-brain axis*. So `/resources/[id]` rendered a title, a description
+and nothing else, attributed to nobody, on subjects where a reader has every
+reason to ask who is speaking.
+
+`apps/web/lib/knowledgeAttribution.ts` now gates them: an NI-authored piece — an
+article or a guide — is shown only when a named practitioner **and** real body
+text stand behind it. Applied at the listing *and* at the detail page, because
+hiding something from a list is not withdrawing it. A link out to someone else's
+video or podcast carries no body by nature and is deliberately untouched.
+
+Display layer only, exactly like the directory-truth fix: **no row is modified
+and no status is changed**, so re-authoring one is a matter of giving it an
+author and a body, and whether these six are re-authored or retired stays the
+Founder's decision. 11 unit tests, each refusal paired with the same row made
+publishable by the one change that should unblock it, so a gate that simply hid
+everything could not pass.
+
+### Still open after this pass
+
+* **0082 must be re-scoped.** D1 is explicit that consent alone is not sufficient
+  and that an ordinary free account must not gain collection authority merely by
+  writing a consent record. The earlier consent-only scope recorded in §4m is
+  therefore superseded: the rule must combine authenticated identity, record
+  ownership, consent, an authorised collection pathway and a genuine-data
+  activation state, across the whole clinical surface — intake responses,
+  answers, sessions, document uploads, lab reports, BioHub, observations and
+  case creation — not the three intake tables alone. Not written.
+* **W2 proper** — NI Care, Membership & pricing, Social impact, the Join journey,
+  the member home and the NI Care request page do not exist yet.
+* **D4** — no statutory disclosure is published anywhere, and the handover itself
+  carries `[Company no.]` and `[Registered office]` as placeholders.
+
+---
+
+## §6 — Consolidated migration approval request (15 December)
+
+As the mission directs, the migration approvals are bundled rather than asked for
+one at a time. **Nothing below has been applied. The catalogue stays 80.**
+
+### 0081 — `a_signed_protocol_is_not_an_application_record`
+
+| | |
+|---|---|
+| File | `supabase/migrations/0081_a_signed_protocol_is_not_an_application_record.sql` |
+| Executable statements | 3 — one `create or replace function`, one `comment`, one `create policy` |
+| Destructive | **none**: 0 drops, 0 deletes, 0 truncates, 0 `alter table`, 0 grants, 0 revokes |
+| Rows touched | **0** — Production holds 0 protocols |
+| Proof | 11/11 with it, 4/4 demonstrating the gap without it, real PostgreSQL 17.6 on loopback |
+| Harness | `packages/db/src/cockpit/concurrency/protocolLifecycle0081.mjs` |
+
+What it changes: `status` on a signed Protocol becomes a clinical act requiring the
+active Lead, `assigned_by` and `rootfinder_session_id` join the frozen set, and
+the Lead gains the one authenticated path that 0080 left closed. A service-role
+caller is refused outright; a migration running as the table owner still passes.
+
+### 0083 — `interest_registrations`
+
+| | |
+|---|---|
+| File | `supabase/migrations/0083_interest_registrations.sql` |
+| Executable statements | 8 — one `create table`, two `comment`, two `create index`, one `enable row level security`, two `create policy`, two `revoke`, one `grant` |
+| Destructive | **none**: 0 drops, 0 deletes, 0 truncates, 0 `alter column` |
+| Rows touched | **0** — a new table that collides with nothing |
+| Proof | 16/16, PGlite, applied from the migration file itself |
+| Test | `packages/db/src/website/interestCapture0083.db.test.ts` (runs in the gate) |
+
+**Exact scope.** One table holding `purpose` (membership / ni_care /
+subsidised_care / practitioner_recruitment / workshop), `first_name`, `email`,
+`phone`, `source`, `marketing_opt_in`, `follow_up_status`, `follow_up_note`,
+`handled_by`, `is_test_data`, `created_at`. Two indexes. RLS on.
+
+**Access controls.** `anon` and `authenticated` hold **no table privilege at
+all** — revoked by name, because Supabase's default privileges grant a new public
+table to both the moment it exists and revoking from the PUBLIC pseudo-role does
+not undo that (the trap 0077 fell into and 0078 repaired). Only `service_role`
+holds privileges. Writes go through a server action with server-validated
+fields, the pattern `/api/support` and `/api/apply` already use. An admin policy
+exists for when a future migration grants the role; today even an administrator
+reads through the service role, like every other admin surface. All four
+boundary facts are asserted at the GRANT, which Postgres consults before any
+policy.
+
+**Security and privacy.** There is no symptom column, no history column, no
+document reference, no hardship narrative and no free-text box the enquirer can
+type into — the brief forbids the forms from asking, and a table with nowhere to
+put it cannot be over-collected into. A test asserts the column list
+exhaustively, so a later migration adding `symptoms` fails rather than ships.
+`marketing_opt_in` defaults to false. One purpose value, `subsidised_care`,
+discloses financial hardship by itself; that is recorded in a column comment and
+is why the row is administrator-only and why nothing in this table may reach an
+analytics or advertising provider.
+
+**Retention.** `created_at` and `follow_up_status` are what a retention sweep
+needs. The sweep itself is deliberately not created: a deletion job on a
+schedule nobody has approved would be worse than none.
+
+### 0082 — reserved, not written
+
+Part D1 reserves 0082 for the clinical collection control and is explicit that
+consent alone is not sufficient. The rule must combine authenticated identity,
+record ownership, consent, an authorised collection pathway and a genuine-data
+activation state, across intake responses, answers and sessions, document
+uploads, lab reports, BioHub, observations and case creation. The activation
+state should extend the existing `testing_mode` switch mechanism rather than
+introduce a second one. Scoping, then local proof, then approval — in that order.
+
+---
+
+## §7 — D4: the statutory disclosures, recovered and verified
+
+The brief forbids inventing these and forbids substituting a similarly named
+company. Both mattered here, because there is more than one.
+
+**Trail.** The file index named a folder `Our-Companies\Natural-Intelligence\
+Automatants Ltd (former name)`, which gave the discriminator. A letter to HMRC
+of 23 April 2026 in the same folder is signed by the Founder as Director of
+"Natural Intelligence Limited" and states the company "has been dormant since
+incorporation and has not traded". The Companies House filings in that folder are
+image scans with no extractable text, so the register itself was read.
+
+**Verified at the register** (company page for 12374971, read 15 December 2026):
+
+| | |
+|---|---|
+| Registered name | **NATURAL INTELLIGENCE LIMITED** |
+| Company number | **12374971** |
+| Registered office | **5 Felbrigge Road, Ilford, England, IG3 8DN** |
+| Status | Active · Private limited Company |
+| Incorporated | 23 December 2019 |
+| Previous name | AUTOMATANTS LIMITED, 23 Dec 2019 – 10 Feb 2026 |
+| Last accounts | made up to 31 December 2025 |
+
+The former-name period matches the local folder and the name-change certificate
+of 10 February 2026, and the dormancy matches the HMRC letter — two independent
+confirmations that this is NI's company and not another of the same name.
+
+**It is not the only one.** Searching the register for the name also returns
+company **08896559** (NATURAL INTELLIGENCE LTD) and company **13778965**, whose
+director is a different person entirely. Anyone recovering these details from a
+name search rather than from the Automatants link could publish the wrong
+company's number. That is the mistake the brief names, and it is a live risk.
+
+### Three things to put to the Founder before anything is published
+
+1. **Jurisdiction is not stated on the register's overview page.** The registered
+   office is in England, which makes the jurisdiction England and Wales, but the
+   page does not carry the field and the brief says not to infer. The certificate
+   of incorporation states it; it is in the folder but unreadable here (scan).
+   One line from the Founder settles it.
+
+2. **The registered office is a residential address.** It is already public on
+   the register and company law requires it on the website, so publishing it
+   breaks nothing. But the website will broadcast it far more widely than the
+   register does, and a service address is the ordinary answer. The Founder's
+   call, not mine.
+
+3. **The SIC codes describe a different business.** 69201 accounting and
+   auditing, 70229 management consultancy, 72190 research and development, 85590
+   other education. None is a health or medical activity. NI is about to present
+   itself publicly as a health services business. Worth a change at the next
+   confirmation statement (next due 22 December 2026 — within the week).
+
+Nothing statutory is published on the site today, so this blocks publication, not
+development. The details are recorded here and not yet written into the code.
+
+---
+
+## §8 — The gate was blind in two more ways, and the second one hid failing tests
+
+Widening the unit-test step from `packages/db` to every workspace that declares
+one immediately exposed a second gap, and then a third.
+
+**Second: eight test files ran in no release check at all.** The step had always
+been labelled "unit tests (packages/db)", so it was not dishonest — but the
+verdict line read "VERIFIED — 5 checks, all passed", and `apps/web`'s seven test
+files and `packages/galaxy`'s one were not among them. The step now runs every
+workspace with a `test` script, and a workspace named in `MUST_TEST` that stops
+declaring one **fails** the gate rather than quietly leaving it.
+
+**Third: a test file the runner could not collect.** With `apps/web` finally in
+the gate, its reported file count (6) disagreed with the file count on disk (7).
+The odd one was
+`app/dashboard/intake/hooks/useIntakeAnswers.test.tsx`, excluded by an include
+glob of `lib/**/*.test.ts`. It had **never executed once**. The gate now compares
+what is on disk against what vitest reports collecting, and names the files when
+they differ — so a test that runs nowhere can no longer look like coverage.
+
+### What that recovered test was hiding
+
+Six of its nine tests failed on first execution. Both causes were in the test,
+not in the hook — the intake-answer write path itself was never broken:
+
+1. **A stale mock specifier.** The test mocked `@natural-intelligence/db`; the
+   hook imports from `@natural-intelligence/db/intake`. `vi.mock` keys on the
+   exact specifier, so the real `getOrCreateIntakeSession` ran against a stub
+   client, `sessionId` never arrived, and three tests failed on a null session.
+   The subpath export was introduced after the test was written, and because the
+   test never ran, nothing said so.
+
+2. **Fake timers installed before `waitFor`.** `waitFor` polls on a timer of its
+   own, so with fakes installed and never advanced it hangs to the 5-second test
+   timeout — and the timeout skips that test's own `useRealTimers()`, leaving
+   fakes installed for everything after it. One mis-ordered line failed three
+   tests. Fakes are now installed after the session bootstrap is awaited, and
+   `afterEach(() => vi.useRealTimers())` means a failure can no longer leak them.
+
+`@testing-library/react` 16 and `jsdom` 25 were added as devDependencies of
+`apps/web` — the file's own header had said since it was written that it needed
+them. `vitest.config.ts` keeps `lib/**` on the node environment and runs
+`app/**/*.test.tsx` under jsdom.
+
+Nine tests now genuinely exercise the per-answer dual write to `intake_answers`,
+the 800 ms debounce before "saving" appears, the error state and the retry. That
+is the canonical health-record write path, and until today none of it was tested
+in any run.
+
+**Gate totals before and after.** 5 checks, 1,899 tests → 8 checks, 2,016 tests
+(web 95, db 1,915, galaxy 6), three builds, plus a collected-files check per
+workspace.
+
+### Fourth: 157 tests were skipping, and the gate reported only the passes
+
+The collected-files check fired on its first real run and said `packages/db`:
+112 on disk, 102 collected, **10 run nowhere**. That was wrong, and the mistake
+was mine: vitest prints `Test Files 102 passed | 10 skipped (112)`, and the check
+was comparing against *passed* rather than against the parenthesised figure,
+which is the number collected. Ten live-database suites that skip when no local
+Postgres is reachable were being reported as ten that never ran. Corrected to
+read the total.
+
+But the false positive uncovered something real underneath it. Across
+`packages/db`, **157 of 2,072 tests skip**, and ten whole files skip:
+`src/rls/negative.test.ts` (21 tests), `src/protocols/signingSchema.live.test.ts`
+(12), `src/dailypath/liveSchema.test.ts` (14) among them — plus partial skips
+inside files that otherwise pass, such as 13 of 18 in
+`src/personalisation/userPersonalisation.test.ts` and 6 of 19 in
+`src/practitioners/listWorkForInbox.test.ts`.
+
+The gate said `1915 passed` and nothing else. Every progress report in this
+session that quoted a test total quoted the passes alone.
+
+The gate now prints, every run and per workspace, how many tests and whole files
+were skipped and names the files, with the reason — they need a live database.
+It does **not** fail on a skip: these suites are designed to stand down when no
+database is reachable, and failing the whole gate whenever the local Postgres is
+stopped would make it unusable for ordinary work. But the figure is stated beside
+the passing figure from now on, so the passing figure cannot be quoted on its
+own.
+
+Worth noting what those ten files cover: RLS negative cases, the signing schema
+and the DailyPath live schema. They are among the most security-relevant suites
+in the repository, and they are the ones that quietly stand down.
+
+### Fifth, and the serious one: `pnpm test` could write to Production
+
+Chasing why those ten files skip turned up something that is not a verification
+problem at all.
+
+**Thirty test files in `packages/db` are gated on nothing but the presence of
+`NEXT_PUBLIC_SUPABASE_URL`:**
+
+```ts
+const HAVE_DB = !!process.env.NEXT_PUBLIC_SUPABASE_URL
+describe.skipIf(!HAVE_DB)(...)
+```
+
+They then create and delete real rows — `practitioners`, `intake_responses`,
+`lifetracker_goals`, `client_cases`, `case_practitioner_work`,
+`practitioner_review_packs`, `practitioner_agreement_acceptances` — with the
+**service role**, which bypasses RLS entirely. Whatever project that URL names is
+what they write to. On any machine with NI's own environment loaded, that project
+is **Production**.
+
+Two of the thirty already demand a second, explicit opt-in:
+`signingSchema.live.test.ts` and `leadGovernance.live.test.ts` require
+`NI_ALLOW_SIGNING_LIVE_TEST=1`. **The other twenty-eight require nothing**,
+including `src/rls/negative.test.ts`, whose teardown deletes by `member_id`.
+
+They skip in this session only because this shell has no Supabase environment.
+That is luck, not a control — and it is why I did not set those variables to
+"make the skipped suites run". Running them is the hazard.
+
+**What was added.** `src/testing/productionGuard.ts`, wired as a vitest
+`setupFiles` entry so it executes before any suite reads the variable. If the URL
+names the Production project ref and `NI_ALLOW_PRODUCTION_WRITES=1` is not set,
+the variable is withdrawn for the run: every `HAVE_DB` gate goes false and the
+suites skip instead of writing. A staging or branch database passes straight
+through, because the hazard is Production specifically. It prints loudly when it
+fires, so nobody is left wondering why their live suites stood down.
+
+Proven end-to-end, not just by unit test: with
+`NEXT_PUBLIC_SUPABASE_URL=https://yftxzvdrxnhwpcnsrktn.supabase.co` set,
+`src/rls/negative.test.ts` now reports `21 skipped` and the guard explains
+itself. Before the guard it would have created and deleted rows in the live
+clinical database. Eight unit tests cover the decision, including that a
+truthy-looking opt-in which is not exactly `"1"` does not count.
+
+**This is a stop-gap, and should be named as one.** The suites still cannot run.
+The real answer is to port them to the local portable-Postgres harness
+(`src/cockpit/concurrency/chainSchema.mjs`), where they would run for real
+against synthetic fixtures on every gate run instead of standing down. Thirty
+files is a piece of work, and it is now the strongest candidate for the next
+verification task — those thirty cover negative RLS, the signing protections and
+practitioner authority, which is to say most of what the authority architecture
+claims.

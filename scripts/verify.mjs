@@ -89,10 +89,29 @@ function workspace() {
 // this list — that is a decision, and it should look like one.
 const MUST_TYPE_CHECK = ['admin', 'care', 'web', 'db', 'galaxy', 'ui']
 
+// Workspaces that hold tests today. If one stops declaring a test script its
+// suite silently leaves the gate, which is how apps/web's seven test files and
+// packages/galaxy's one ran in no release check at all.
+const MUST_TEST = ['db', 'web', 'galaxy']
+
 const results = []
 // The first genuinely informative line at or after an error marker. Next emits
 // "Failed to compile.", a blank line, the file name, then "Error:", and only
 // then the real message — so the cause is never on the marker line itself.
+/** Every *.test.ts(x) under a workspace, repo-relative, node_modules excluded. */
+function testFilesUnder(dir) {
+  let entries = []
+  try {
+    entries = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+  } catch {
+    return []            // Node too old for recursive readdir: do not claim a gap.
+  }
+  return entries
+    .map((e) => String(e).split('\\').join('/'))
+    .filter((e) => /\.test\.tsx?$/.test(e) && !e.includes('node_modules/'))
+    .sort()
+}
+
 const firstError = (raw) => {
   const lines = plain(raw).split('\n')
     .map((l) => l.replace(/^\s*[x\u2715\u2716\u00d7]\s*/, '').trim())
@@ -167,12 +186,26 @@ if (want('types')) {
 // "Tests  N passed" with N > 0. A suite that collected no files, or a path
 // filter that matched nothing, must not read as a pass.
 if (want('tests')) {
-  console.log('\nunit tests (packages/db)')
-  const db = ws.pkgs.find((p) => p.folder === 'db')
-  if (!db) {
-    record('unit tests', false, 'packages/db not found in the workspace')
-  } else {
-    const r = await run('npx', ['vitest', 'run', '--reporter=basic'], db.dir)
+  console.log('\nunit tests (every workspace that declares one)')
+  const all = [...ws.apps, ...ws.pkgs]
+
+  // A workspace that quietly stops declaring a test script would otherwise
+  // vanish from the gate without a word. Name the ones that must have one.
+  for (const folder of MUST_TEST) {
+    const w = all.find((x) => x.folder === folder)
+    if (!w) { record(`unit tests ${folder}`, false, `workspace ${folder} is gone from the monorepo`); continue }
+    if (!w.scripts.test) {
+      record(`unit tests ${folder}`, false, `${folder} NO LONGER DECLARES a test script — its tests are not running`)
+    }
+  }
+
+  const testable = all.filter((w) => w.scripts.test)
+  if (testable.length === 0) {
+    record('unit tests', false, 'no workspace declares a test script — NOTHING WOULD RUN')
+  }
+
+  for (const w of testable) {
+    const r = await run('npx', ['vitest', 'run', '--reporter=basic'], w.dir)
     // vitest puts FAILURES FIRST: "Tests  1 failed | 1727 passed". A pattern
     // anchored on "Tests <n> passed" therefore matches nothing the moment
     // anything fails, and the run gets reported as "NO TESTS EXECUTED" — the
@@ -180,17 +213,65 @@ if (want('tests')) {
     // in the wrong place. Match either order.
     const t = plain(r.out).match(/Tests\s+(?:\d+ failed\s*\|\s*)?(\d+) passed/)
     const failed = plain(r.out).match(/Tests\s+(\d+) failed/)
-    const files = plain(r.out).match(/Test Files\s+(\d+) passed/)
+    const files   = plain(r.out).match(/Test Files\s+(\d+) passed/)
+    // "Test Files  102 passed | 10 skipped (112)". The parenthesised figure is
+    // the number COLLECTED; "passed" alone is not, and comparing the wrong one
+    // reported ten skipped database suites as ten that ran nowhere.
+    const total     = plain(r.out).match(/Test Files\s+[^(\n]*\((\d+)\)/)
+    const skipFiles = plain(r.out).match(/Test Files\s+[^\n]*?(\d+) skipped/)
+    const skipTests = plain(r.out).match(/Tests\s+[^\n]*?(\d+) skipped/)
     if (!t) {
-      record('unit tests', false, 'no test count in the output — NO TESTS EXECUTED')
-    } else {
-      const n = Number(t[1])
-      record('unit tests', r.code === 0 && n > 0 && !failed,
-        `${n} passed${failed ? `, ${failed[1]} FAILED` : ''}${files ? `, ${files[1]} files` : ''}`)
+      record(`unit tests ${w.folder}`, false, "no test count in the output — NO TESTS EXECUTED")
+      console.log(`\n  --- ${w.folder} vitest output (last 30 lines) ---`)
+      for (const line of plain(r.out).trimEnd().split('\n').slice(-30)) console.log('  ' + line)
+      console.log(`  --- ${w.folder} vitest exit code: ${r.code} ---\n`)
+      continue
+    }
+    const n = Number(t[1])
+    const ok = r.code === 0 && n > 0 && !failed
+    record(`unit tests ${w.folder}`, ok,
+      `${n} passed${failed ? `, ${failed[1]} FAILED` : ''}${files ? `, ${files[1]} files` : ''}`)
+
+    // A skipped test is not a passed test. These suites stand down when no
+    // Supabase project is reachable, and standing down is the SAFE state: they
+    // write with the service role, so a reachable project means writing to it.
+    // That is why a skip does not fail the gate. But it is stated, every run, so
+    // the passing figure is never quoted on its own again.
+    if (skipTests || skipFiles) {
+      record(`  of which SKIPPED ${w.folder}`, true,
+        `${skipTests ? `${skipTests[1]} tests` : '0 tests'}${skipFiles ? `, ${skipFiles[1]} whole files` : ''} — NOT exercised in this run`)
+      const names = (plain(r.out).match(/^\s*\u2193\s+(\S+)/gm) ?? [])
+        .map((l) => l.replace(/^\s*\u2193\s+/, ''))
+      if (names.length) {
+        console.log(`\n  --- ${w.folder}: files skipped entirely ---`)
+        for (const f of names) console.log('  ' + f)
+        console.log('  --- these need a SUPABASE project and the service role, not the\n' +
+                    '      local Postgres. See packages/db/src/testing/productionGuard.ts:\n' +
+                    '      pointing them at Production is how they would write to it. ---\n')
+      }
+    }
+
+    // A test file the runner's config cannot collect executes nowhere, while
+    // still looking like coverage to anyone reading the file tree. apps/web had
+    // one: a React hook test under app/, excluded by an include glob of
+    // lib/**/*.test.ts, carrying its own note that it needed devDependencies
+    // nobody had added. The gate said nothing for as long as it existed.
+    const onDisk = testFilesUnder(w.dir)
+    const collected = total ? Number(total[1]) : (files ? Number(files[1]) : 0)
+    if (onDisk.length !== collected) {
+      record(`test files collected ${w.folder}`, false,
+        `${onDisk.length} on disk, ${collected} collected — ${onDisk.length - collected} RUN NOWHERE`)
+      console.log(`\n  --- ${w.folder}: every test file on disk ---`)
+      for (const f of onDisk) console.log('  ' + f)
+      console.log(`  --- vitest collected ${collected} of them; check the include globs ---\n`)
+    }
+    if (!ok) {
+      console.log(`\n  --- ${w.folder} vitest output (last 30 lines) ---`)
+      for (const line of plain(r.out).trimEnd().split('\n').slice(-30)) console.log('  ' + line)
+      console.log(`  --- ${w.folder} vitest exit code: ${r.code} ---\n`)
     }
   }
 }
-
 // ── production builds ───────────────────────────────────────────────────────
 // Each app's own Next binary, and a route table to prove it compiled pages
 // rather than exiting early.

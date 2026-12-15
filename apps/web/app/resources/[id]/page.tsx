@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { isPubliclyAttributed } from '@/lib/knowledgeAttribution'
 import { copy } from '@/lib/copy'
 import { createServerSupabaseClient } from '@natural-intelligence/db'
 
@@ -35,6 +36,10 @@ export default async function ResourceDetailPage({ params }: ResourceDetailPageP
     .single()
 
   if (!resource) notFound()
+
+  // The same gate as the listing, so an unsigned article cannot be reached by
+  // direct URL either — hiding it from a list is not withdrawing it.
+  if (!isPubliclyAttributed(resource)) notFound()
 
   const author = (resource as any).profiles?.full_name
   const publishedDate = resource.published_at
