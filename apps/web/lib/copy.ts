@@ -32,6 +32,7 @@ export const copy = {
     directory:  'Directory',
     membership: 'Membership',
     niCare:     'NI Care',
+    impact:     'Our impact',
     workshops:  'Workshops',
     resources:  'The Library',
     community:  'Community',

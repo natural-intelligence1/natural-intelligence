@@ -62,11 +62,12 @@ export const metadata: Metadata = {
 const navLinks = [
   { label: copy.nav.niCare,     href: '/ni-care' },
   { label: copy.nav.membership, href: '/membership' },
+  { label: copy.nav.workshops,  href: '/workshops' },
+  { label: copy.nav.resources,  href: '/resources' },
+  { label: copy.nav.impact,     href: '/impact' },
   { label: copy.nav.directory,  href: '/directory' },
-  { label: copy.nav.workshops, href: '/workshops' },
-  { label: copy.nav.resources, href: '/resources' },
-  { label: copy.nav.about,     href: '/about' },
-  { label: copy.nav.apply,     href: '/apply' },
+  { label: copy.nav.about,      href: '/about' },
+  { label: copy.nav.apply,      href: '/apply' },
 ]
 
 const footerSections = [

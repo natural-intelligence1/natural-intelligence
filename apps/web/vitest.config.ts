@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 /*
@@ -12,6 +13,13 @@ import { defineConfig } from 'vitest/config'
  * fails when a test file is not collected, so narrowing this again is loud.
  */
 export default defineConfig({
+  // The app resolves @/ through tsconfig paths; vitest does not read those, so
+  // a lib module importing a sibling by @/ failed to load and the suite
+  // collected ZERO tests. The run still reported a failure, but a suite that
+  // cannot even be imported is worth preventing outright.
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '') },
+  },
   test: {
     environment: 'node',
     include: ['lib/**/*.test.ts', 'app/**/*.test.ts', 'app/**/*.test.tsx'],

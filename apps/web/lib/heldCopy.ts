@@ -63,7 +63,54 @@ export function renderable(s: HeldStatement): string {
 }
 
 /** Everything held, for the test that checks no page renders any of it. */
+/*
+ * The Our impact page is where the held claim is densest. Beyond the headline
+ * percentage it makes three further commitments, all of them about ACCOUNTING
+ * — which is exactly what W5 lists as outstanding: gross versus net, VAT,
+ * refunds, processing fees, qualifying expenditure, allocation and reporting.
+ *
+ * A promise to keep a separate ledger and publish a figure every year is not a
+ * softer version of the percentage. It is the same promise made operational,
+ * and publishing it would commit NI to an accounting treatment nobody has
+ * settled.
+ */
+
+/** "Membership income is recorded in its own ledger, apart from everything else NI earns." */
+export const SEPARATE_LEDGER: HeldStatement = {
+  held: 'Membership income is recorded in its own ledger, apart from everything else NI earns.',
+  substitute:
+    "Membership income is tracked separately from NI's other income, so what " +
+    'it supports can be accounted for.',
+  blockedOn:
+    'whether a separate ledger is the actual accounting treatment, and what ' +
+    'counts as membership income before fees, VAT and refunds',
+}
+
+/** "Published every year — how much went to subsidised care and how much to free workshops." */
+export const PUBLISHED_EVERY_YEAR: HeldStatement = {
+  held:
+    'Published every year. We show how much went to subsidised care and how ' +
+    'much to free workshops.',
+  substitute:
+    'We will report what membership has funded once there is something real ' +
+    'to count.',
+  blockedOn:
+    'whether an annual published figure is a commitment NI is ready to make, ' +
+    'and who checks it',
+}
+
+/** The Impact Report line item promising to show the percentage's working. */
+export const HOW_THE_FIGURE_WAS_CALCULATED: HeldStatement = {
+  held: 'How the percentage was calculated',
+  substitute: 'How the figures were calculated',
+  blockedOn:
+    'the percentage itself — there is no working to show until it is agreed',
+}
+
 export const ALL_HELD: readonly HeldStatement[] = [
   MEMBERSHIP_BENEFIT,
   WHERE_THE_FEE_GOES,
+  SEPARATE_LEDGER,
+  PUBLISHED_EVERY_YEAR,
+  HOW_THE_FIGURE_WAS_CALCULATED,
 ]

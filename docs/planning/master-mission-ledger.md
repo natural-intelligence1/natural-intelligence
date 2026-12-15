@@ -2100,3 +2100,63 @@ would make those policies raise instead of returning false, turning a clean
 refusal into an error and possibly breaking anonymous reads of published posts
 and events. A tidier permission list is not worth a broken policy. A test pins
 this: `is_admin` must still be executable by anon after 0084.
+
+---
+
+## §11 — Our impact, where almost every sentence is held
+
+`/impact` is the densest held-copy page on the site. The approved handover makes
+four promises and **all four are held**: the headline percentage, the separate
+ledger, the annual published figure, and the Impact Report line offering to show
+how the percentage was calculated.
+
+None is a softer version of the others. A promise to keep a separate ledger and
+publish a figure every year is the same promise made operational — publishing it
+would commit NI to an accounting treatment nobody has settled. So three further
+statements joined the register, and the page renders substitutes through one
+flag. `lib/heldCopy.ts` now holds five.
+
+The handover's visual puts a **100%** orb between the two funding destinations.
+The destinations are real and approved; the figure is not. The orb renders as
+what membership funds, without a number. Verified in the browser: the rendered
+page contains no `100%` anywhere.
+
+### The page told the public something false, and it read beautifully
+
+The one factual claim is how many free workshops NI has run. W2 forbids
+inventing workshop statistics, so it is counted from the curated registry rather
+than typed. The first version counted every entry with a truthy `date` — and one
+entry's date is the string **`'Date TBC'`**, an announced workshop with no date
+yet.
+
+The page said NI had run **five** workshops. It has run **four**.
+
+Nothing looked broken. There was no error, no warning, and the sentence was
+fluent and specific, which is exactly what makes a wrong number worse than a
+missing one. A miscount is an invention with a straight face.
+
+The counting now lives in `lib/workshopRecord.ts` with two rules, both tested:
+a workshop counts only if its date parses to a real calendar date, and only if
+that date has passed — "has run" is a claim about the past, and a scheduled
+workshop has not run. Ten tests, including the one that matters: the real
+registry gives **4 held, Ilford, September 2026**, and a companion asserting the
+registry has five entries so the exclusion is visibly deliberate. If the
+registry changes, that test is what notices the page now says something else.
+
+The page also no longer asserts a number when there is none: with nothing held
+it says the workshops are getting under way, rather than "0 so far".
+
+### A test suite that could not be imported
+
+Moving the counter into `lib/` broke it: `workshopRecord.ts` imports a sibling
+by `@/`, the app resolves that through tsconfig paths, and **vitest does not
+read those**. The suite collected **zero tests**. The run did fail, so nothing
+slipped through — but the alias now lives in `apps/web/vitest.config.ts`, which
+is the better place than a relative import, because every future lib module
+would hit the same wall.
+
+Then the patch adding it failed in its own way worth recording: it guarded the
+import with `if (!s.includes('fileURLToPath'))`, having just written that exact
+string into the alias line. The guard matched its own output and skipped the
+import. Startup error, caught immediately — but it is the third time today a
+check has been fooled by text it put there itself.

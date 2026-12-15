@@ -10,7 +10,7 @@ const PUBLIC_ROUTES = [
   // Public marketing. The allow-list fails closed, so a new page redirects to
   // sign-in until it is named here — which is the right default and is why
   // /membership did so on its first load.
-  '/membership', '/membership/interest', '/ni-care',
+  '/membership', '/membership/interest', '/ni-care', '/impact',
   '/about', '/apply', '/support',
   '/legal/terms', '/legal/privacy', '/legal/cookies',
   // Living Galaxy QA/reference route. Public so Preview reviewers and the

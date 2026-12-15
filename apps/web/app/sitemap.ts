@@ -15,6 +15,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1,
     },
     {
+      url: 'https://natural-intelligence.uk/impact',
+      lastModified: new Date(),
+      changeFrequency: 'monthly' as const,
+      priority: 0.8,
+    },
+    {
       url: 'https://natural-intelligence.uk/ni-care',
       lastModified: new Date(),
       changeFrequency: 'monthly' as const,
