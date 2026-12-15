@@ -2009,3 +2009,94 @@ alone. Three positive controls went with it: a dead class in real markup, in a
 `cn()` call and in a template literal must still count; a dead class in a block
 or line comment must not; and stripping line comments must not truncate a URL,
 proved both ways. Seven tests, all passing. The debt list is unchanged at nine.
+
+---
+
+## §10 — W6 exposure audit, and migration 0084
+
+"Hiding a navigation link is not access control." So the question was asked
+properly: what can a caller with no session actually reach?
+
+### The practitioner surface is sound
+
+`/directory` renders a static "coming soon" page and **queries nothing** — there
+is no data path behind the link to control. And no RLS policy on `practitioners`,
+`practitioner_credentials`, `practitioner_indemnity`, `practitioner_scope`,
+`practitioner_applications`, `practitioner_review_packs` or
+`practitioner_agreement_acceptances` admits a caller without `auth.uid()`:
+every one resolves to the practitioner themselves, `is_admin()`, or service_role.
+`practitioners` carries only `practitioner_self_select` (`id = auth.uid()`) and
+the service-role policy.
+
+Table-level SELECT **is** granted to `anon` on all of them, but that is
+Supabase's ALTER DEFAULT PRIVILEGES and RLS is on and unforced everywhere, so
+the grant admits nothing on its own.
+
+### Two doors standing wider than they need to be
+
+**`practitioner_agreements`** had `using (true)` for `anon`. The `body` column
+is the agreement text — scope, terms, whatever commercial wording NI puts in it.
+
+**`post_likes`** had `using (true)` for every role, exposing `profile_id`: which
+member liked which post, readable by anyone.
+
+Both tables hold **0 rows**, so nothing has been exposed. Both would leak the
+moment they are used, and agreements are the next step of the practitioner
+workstream. Not an incident; a permission that is harmless until it isn't.
+
+### 44 functions anon could execute — and why it is not a breach
+
+Most are trigger functions, which Postgres refuses when called directly. Most of
+the rest resolve to false with no `auth.uid()`. Three are genuinely callable and
+genuinely do something: `complete_practitioner_work`, `set_clinical_notes_on_sex`
+and `lock_case`.
+
+Both clinical ones were read line by line and **both already refuse an anonymous
+caller**. `set_clinical_notes_on_sex` raises `Authentication required` before it
+reads anything. `complete_practitioner_work` never needed an explicit check: its
+row filter is `practitioner_id = auth.uid()`, which matches no row when
+`auth.uid()` is null, so it raises `Work item not found`.
+
+Nothing is exploitable today. The objection is that the safety rests entirely
+inside the function body — relax that filter in some future edit, for a good
+reason, by someone who does not know anon holds EXECUTE, and an unauthenticated
+caller becomes a clinical actor in the same commit.
+
+### 0084 — PREPARED, NOT APPLIED, and it took three drafts
+
+Two `drop policy` statements, both replaced by a tighter policy in the same
+migration. No table, column or data is dropped. 9/9 on PGlite, applying the
+migration file itself, every refusal paired with the authorised call that must
+still work.
+
+The two failed drafts are the valuable part.
+
+**Draft 1** revoked EXECUTE from `anon`. It changed nothing, because Postgres
+grants EXECUTE on a new function to the **PUBLIC** pseudo-role by default, so
+anon held it through PUBLIC and not in its own name. This is the same trap 0077
+fell into on tables and 0078 had to repair — same shape, different catalogue.
+
+**Draft 2** revoked from PUBLIC. It *also* changed nothing, because Supabase
+additionally sets ALTER DEFAULT PRIVILEGES granting EXECUTE to anon directly.
+The privilege arrives by two independent routes and dropping one leaves the
+other standing.
+
+Production's own ACL settles it:
+
+```
+complete_practitioner_work:
+  {=X/postgres, postgres=X/postgres, anon=X/postgres, ...}
+   ^ PUBLIC              ^ and anon in its own right
+```
+
+Both routes are really there. The migration revokes both, then grants EXECUTE
+back to `authenticated` and `service_role`. Neither function body is touched.
+
+**Deliberately not revoked:** `is_admin`, `is_practitioner`,
+`is_active_practitioner`, `get_my_role`, `has_clinical_case_role`,
+`can_access_case_care_profile` and the other identity helpers. They are called
+*inside* RLS policies, which evaluate as the querying role — revoking EXECUTE
+would make those policies raise instead of returning false, turning a clean
+refusal into an error and possibly breaking anonymous reads of published posts
+and events. A tidier permission list is not worth a broken policy. A test pins
+this: `is_admin` must still be executable by anon after 0084.
