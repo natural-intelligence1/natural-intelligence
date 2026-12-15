@@ -2160,3 +2160,109 @@ import with `if (!s.includes('fileURLToPath'))`, having just written that exact
 string into the alias line. The guard matched its own output and skipped the
 import. Startup error, caught immediately — but it is the third time today a
 check has been fooled by text it put there itself.
+
+---
+
+## §12 — D1: migration 0082, the genuine-data gate
+
+### What the defect actually was
+
+An authenticated user can write straight into the intake tables, because the
+only thing between them and a clinical record is `member_id = auth.uid()`.
+Owning the row is the whole test. The application's collection restrictions live
+in application code, and a PostgREST call does not run application code.
+
+D1 is equally clear that consent is not the fix: *"An ordinary free account must
+not gain authority to collect genuine clinical data simply by creating a consent
+record."* A free account can insert its own consent row — there is a policy for
+exactly that — so a consent-only gate is a gate that opens itself. My earlier
+consent-only scope for 0082 was wrong and is superseded.
+
+### The real collection surface is six tables, not three
+
+Surveyed rather than assumed. `biohub_entries`, `health_observations`,
+`clinical_documents` and `lab_results` **do not exist**; the surface is
+`intake_responses`, `intake_answers`, `intake_sessions`, `lab_reports`,
+`user_personalisation` and `consent_records`. `client_cases` is already
+service-role only, so case creation was never exposed.
+
+### The condition
+
+    authenticated identity   auth.uid() is not null
+    record ownership         auth.uid() = the row's member
+    appropriate consent      a recorded, unwithdrawn consent
+    activation state         genuine collection switched on, OR the member is
+                             a designated test identity
+
+The activation state is a new column on `testing_mode` — the switch that already
+exists, with its own advisory lock and its own authenticated setter — rather
+than a second mechanism with its own table. `set_genuine_collection()` follows
+0075's pattern exactly: actor from `auth.uid()`, admin check, the same lock,
+refusal codes rather than raises.
+
+It is deliberately **not** subject to `activation_allowed`. That hold governs
+testing mode, and requiring the testing hold to be opened in order to see a real
+client is backwards.
+
+### What is deliberately NOT gated
+
+**Reading and erasing your own clinical record stay on ownership alone.**
+
+The existing policies are `for all`. Gating them wholesale would have put a
+switch between a person and their own health data — unable to read it, unable to
+erase it, because an administrator had not flipped a flag. That inverts the
+point of the gate. Each `for all` is replaced by four policies so read, write
+and erase are visible separately in the catalogue rather than implied.
+
+### The blast radius, measured before a line was written
+
+Every clinical row in Production belongs to a **test** identity, and every owner
+has unwithdrawn consent:
+
+| table | rows | test | genuine | consented |
+|---|---:|---:|---:|---:|
+| intake_answers | 90 | 90 | 0 | 90 |
+| intake_responses | 4 | 4 | 0 | 4 |
+| intake_sessions | 6 | 6 | 0 | 6 |
+| lab_reports | 1 | 1 | 0 | 1 |
+
+So applying 0082 breaks nothing that works today. Test identities keep writing,
+walkthroughs are untouched, and there are no genuine clinical records to block.
+What changes is the future: a genuine account cannot begin collecting until the
+Founder turns the switch on.
+
+### A second finding on the way past
+
+`set_clinical_notes_on_sex` carefully checks that the caller is a practitioner
+working on that client's case. But `up_member_update` lets the member write
+their own `user_personalisation` row with **no column restriction** — so the
+member can write that same clinical column directly, and the RPC's authority
+check is decorative.
+
+RLS cannot express a per-column rule, so a trigger does. Only the clinical
+column is protected; the rest of the row stays the member's own.
+
+### Raised, not acted on: special category data
+
+`user_personalisation` also holds `religion` and `biological_sex` — special
+category data under UK GDPR — and **6 of its 10 rows belong to people with no
+recorded consent**. Gating those on consent would lock six people out of their
+own settings over a question that is the Founder's to answer, not a migration's.
+It belongs to D5 and is listed there.
+
+### Proof: 20/20 on PGlite, applying the migration file
+
+Including the two that matter most — a genuine account with consent is refused
+while collection is off, and writing yourself a consent record does not open the
+gate — each paired with the positive that must survive.
+
+Two of my own mistakes on the way, both caught:
+
+- The shim's `auth.jwt()` used `coalesce` without `nullif`. Once a setting has
+  been set and gone out of scope, `current_setting` returns an **empty string**,
+  not null, and `''::jsonb` raises. Supabase's real `auth.jwt()` guards this;
+  my shim did not.
+- Fixing that, the patch wrote `$$` into a `String.replace` **replacement
+  string**, where `$$` is the escape for a literal `$`. The dollar-quotes
+  collapsed to `$` and the whole shim stopped parsing. A replacer function
+  fixes it. Worth remembering for every future SQL patch script in this repo.
