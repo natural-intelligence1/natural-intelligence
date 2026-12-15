@@ -1314,3 +1314,91 @@ DailyPath lineage are all unchanged by it.
 | A8 | Indemnity and cyber quote | unchanged |
 
 A9 (release the care-spine branch) is **closed** — released as `cbe18af`/`89914b3`.
+
+## §4m — 15 December: 0080 applied, and two boundaries the application was holding alone
+
+### Migration 0080 — APPLIED to Production
+Version `20261215004556`. **Catalogue 79 → 80.** Authorised by the Founder in the
+PROTOCOL COMPLETION brief; applied individually; verified immediately.
+
+Pre-flight, all ten checks passed before application:
+
+| Check | Evidence |
+|---|---|
+| Catalogue 79 | `count = 79`, latest `20261214161740` |
+| Exact tested candidate | sha256 `5f8e08cd03d61c41…`, committed `503c88e`, working copy clean |
+| Destructive census | **1** statement: `drop policy if exists "Members manage own protocols"`. Zero drop table / function / column / trigger / index / constraint, zero truncate, zero `delete from`, zero unrestricted update |
+| Records preserved | 0 protocols / 0 signatures / 0 version items / 0 roles before and after |
+| Self-directed programmes | dropped FOR ALL replaced by four policies; INSERT/UPDATE/DELETE keep `case_id is null` |
+| Client read of released Protocols | `"Members read their own protocols"` SELECT on `member_id = auth.uid()`, no case condition |
+| Non-clinical contributor | helper requires `team_role='lead'`; `contributor` is a separate value in `case_team_roles_team_role_check`; no policy grants it any write |
+| Service-role signature | 0079 trigger untouched; `trg_protocol_signature_authority` still enabled |
+| Columns exist live | 10/10 verified — **plpgsql bodies are syntax-checked, not name-resolved, so a wrong column name would have applied cleanly and failed on first call.** `team_role`, not `role`; `practitioner_id`; `ended_at` |
+| Holds | testing mode OFF, activation hold CLOSED, before and after |
+
+Post-application: catalogue **80**, `is_active_case_lead` present, anon holds **no**
+EXECUTE on it and `authenticated` does, four triggers still enabled, `member_protocols`
+3 → 8 policies, `protocol_version_items` 3 → 6.
+
+### FINDING 1 — signed-Protocol `status` is frozen by nothing
+The brief asked to "verify that signed-record immutability does not depend solely on
+RLS." For most of it, it does not — read from the live function bodies:
+
+- **alteration** — `enforce_signed_protocol_immutability` freezes name, template_id,
+  member_id, case_id, version, signed_by, signed_at, started_at, ends_at, notes,
+  supersedes
+- **deletion** — `forbid_signed_protocol_delete`; items blocked by
+  `enforce_signed_protocol_items_immutability`
+- **reassignment** — member_id and case_id are in the frozen list; an item cannot move
+  between versions
+
+**But `status` is in none of them**, and `member_protocols_status_check` permits
+active / paused / completed / archived. So **archival of a signed Protocol rests on RLS
+alone.** After 0080 a client cannot do it and a non-Lead practitioner cannot; the Lead
+can, which is correct — withdrawing a care plan is a clinical act. A **service-role
+caller still can**, because service_role bypasses RLS and no trigger objects.
+
+Scope for **0081** (not yet written): refuse a `status` change on a signed Protocol
+when the caller is an application service-role caller, using the discriminator 0075
+established — `auth.uid()` null **and** `auth.role()='service_role'` is an application
+caller and is refused; `auth.uid()` null with no role claim is the migration owner and
+is permitted. No new mechanism; the existing trigger gains one branch.
+
+### FINDING 2 — intake health data is writable at the table, whatever the flag says
+Raised by the website addendum's §1, but it is a Master Mission genuine-data finding.
+`isIntakeCollectionEnabled()` is `process.env.INTAKE_COLLECTION_ENABLED === 'true'`,
+so an unset or unreadable flag means OFF — fail-closed, which is the right direction.
+It guards the `/dashboard/intake` page and the save/complete server actions.
+
+It does not guard the tables. Live policies:
+
+| Table | Who may insert |
+|---|---|
+| `intake_responses` | `Members manage own intake` **[ALL]** |
+| `intake_answers` | `Members manage own intake answers` **[ALL]** |
+| `intake_sessions` | `Members manage own intake sessions` **[ALL]** |
+| `lab_reports` | `Members can insert own lab reports` [INSERT] |
+
+None carries an entitlement or consent condition. **Any authenticated free account can
+write clinical health data straight through PostgREST**, bypassing the flag and the
+consent gate entirely. Production already holds 4 intake_responses, 90 intake_answers,
+1 lab_report and 3 client_cases, so this sits over real records, not hypotheticals.
+
+Gating on "has a case" would be circular — the case is created *at* intake completion
+(0067/0068). The non-circular condition is the one the application already applies and
+the database does not: **recorded, unwithdrawn consent**. Checked against live data —
+`intake_rows_without_consent = 0` of 4, from 27 consent rows across 5 users — so the
+rule would lock nobody out.
+
+Scope for **0082** (not yet written): require an unwithdrawn `consent_records` row for
+the writing member on intake health-data inserts. Deliberately a separate migration
+from 0081: different lane, different grounds for approval (data-protection lawful basis
+versus clinical record integrity), and the Founder has said not to mix release contents.
+
+### Website Implementation Mission — the base document is not held
+The FINAL OPERATIONAL ADDENDUM supplements a "Website Implementation & Commercial
+Launch Mission dated 14 December 2026" and references work packages **W0** and **W9**.
+Searched: no repo doc, and `search_session_transcripts` finds no session containing it.
+`NI_Website_Design_Handover_Final.zip` **is** present (Downloads, 14 Dec 22:01, 1.86 MB)
+and has not been opened. The addendum's protective sections need no design and are
+being executed; W0–W9 implementation cannot start from an addendum alone.
