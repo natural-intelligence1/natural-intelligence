@@ -31,6 +31,7 @@ export const copy = {
   nav: {
     directory:  'Directory',
     membership: 'Membership',
+    niCare:     'NI Care',
     workshops:  'Workshops',
     resources:  'The Library',
     community:  'Community',

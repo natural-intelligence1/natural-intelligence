@@ -60,8 +60,9 @@ export const metadata: Metadata = {
 // navigation link to reach a valid destination. Membership joins now; the rest
 // follow their pages, and Directory leaves with them.
 const navLinks = [
-  { label: copy.nav.directory,  href: '/directory' },
+  { label: copy.nav.niCare,     href: '/ni-care' },
   { label: copy.nav.membership, href: '/membership' },
+  { label: copy.nav.directory,  href: '/directory' },
   { label: copy.nav.workshops, href: '/workshops' },
   { label: copy.nav.resources, href: '/resources' },
   { label: copy.nav.about,     href: '/about' },
@@ -131,7 +132,9 @@ export default async function RootLayout({
               </Link>
 
               {/* Desktop nav links */}
-              <nav className="hidden md:flex items-center gap-1">
+              {/* lg, not md: at 768px the seven links and two buttons wrapped
+                  onto three lines. The compact nav below covers tablet width. */}
+              <nav className="hidden lg:flex items-center gap-1">
                 {navLinks.map((link) => (
                   <Link
                     key={link.href}
@@ -144,7 +147,7 @@ export default async function RootLayout({
               </nav>
 
               {/* Desktop auth */}
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden lg:flex items-center gap-2">
                 {isLoggedIn ? (
                   <>
                     <Link

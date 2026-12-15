@@ -1940,3 +1940,72 @@ fourteenth. They are **not** fixed in this pass on purpose: most sit inside `<p>
 where inheriting 400 anyway makes them harmless, and three are on live clinical
 screens — intake, LifeTracker, RootFinder — which should not be restyled in the
 same change as a website page, and deserve their own visual check.
+
+### I shipped the membership page with four dead links
+
+Checked immediately after committing, and three CTAs plus "How NI Care works"
+pointed at `/ni-care` and `/membership/interest`, neither of which existed. W2
+is explicit that every navigation link must reach a valid destination. Both now
+do.
+
+**`/ni-care`** is the approved handover copy — the five steps, the six standards
+including "Alongside your GP" and "Human-led", the safety footnote. The price
+table is now a shared component used by both pages, so three surfaces (public
+care page, public membership page, Founder admin preview) read the one typed
+catalogue and cannot disagree about a price.
+
+**`/membership/interest`** collects nothing, deliberately. The table that would
+hold a registration is 0083, written and proven but unapplied. A form posting
+into nothing would be worse than no form: it would take a person's details,
+promise to be in touch and discard them. The page says what is open and what is
+not, and offers the free account, which genuinely works today. Its four purposes
+match 0083's CHECK constraint exactly, so the form that lands here later needs
+no new vocabulary. It is `noindex`: a step inside a journey, not a landing page.
+
+### The nav outgrew its breakpoint
+
+Adding NI Care and Membership took the header to seven links plus two buttons.
+At exactly 768px — the `md` breakpoint where the desktop nav appeared — every
+multi-word label wrapped, "Apply to join" onto three lines. The desktop nav now
+appears at `lg`, and the compact nav covers tablet width. Verified: a single
+65px header row at 768, no overflow at 768, 1024 or 1440.
+
+Worth noting how this was found and how it was nearly missed. The first
+measurement said "no overflow" and was true — the page did not scroll
+sideways, the nav simply wrapped. A numeric check passed while the header
+looked broken, which is the argument for looking at the rendered page and not
+only measuring it.
+
+### A pipeline lied to me again, in this session, after I fixed the gate
+
+`npx tsc --noEmit | head -5` printed three TS1005 syntax errors and then
+`tsc exit=0`, because `$?` after a pipeline is `head`'s status. The same defect
+I removed from `scripts/verify.mjs` earlier today, reintroduced by hand in an
+ad-hoc command. The errors were visible so nothing was shipped broken, but a
+silent version of that command would have reported a clean type-check on a file
+that does not parse. Redirect to a file and echo `$?`; never pipe a check.
+
+### The dead-class guard failed the gate, on its own explanation
+
+The first full run after building the two pages came back **NOT VERIFIED**:
+`components/care-price-table.tsx` held two occurrences of `font-normal` — both
+inside the comment explaining why `font-normal` must never be used. The guard
+matched prose.
+
+This is the second time today a guard has caught the comment that documents the
+thing it guards, and the two cases resolve differently, which is the point.
+
+For the held percentage claim, the comment was reworded and the test left alone:
+a claim sitting in a comment really is one copy-paste from the markup, so
+matching prose is correct there.
+
+For a dead class it is not. A class name in prose does nothing — only a class
+inside a `className` reaches the browser — and the comment has to name the class
+to be worth reading at all. So the guard now strips comments before counting,
+which narrows what it checks to what it was always about.
+
+Narrowing a check is how a guard quietly stops working, so it did not go in
+alone. Three positive controls went with it: a dead class in real markup, in a
+`cn()` call and in a template literal must still count; a dead class in a block
+or line comment must not; and stripping line comments must not truncate a URL,
+proved both ways. Seven tests, all passing. The debt list is unchanged at nine.

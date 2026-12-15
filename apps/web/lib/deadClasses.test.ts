@@ -62,9 +62,24 @@ function sources(): string[] {
   return out.sort()
 }
 
+/**
+ * Comments are stripped before counting, because a class named in prose does
+ * nothing — and the comment explaining this very defect has to name it to be
+ * worth reading. The guard is about what the browser sees, not what the file
+ * says. The positive control below proves a real className is still caught.
+ *
+ * `//` preceded by `:` is left alone so a URL in a string is not truncated.
+ */
+function withoutComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+}
+
 function countDead(text: string): number {
+  const code = withoutComments(text)
   return DEAD.reduce(
-    (n, cls) => n + (text.match(new RegExp(`\\b${cls}\\b`, 'g'))?.length ?? 0),
+    (n, cls) => n + (code.match(new RegExp(`\\b${cls}\\b`, 'g'))?.length ?? 0),
     0,
   )
 }
@@ -106,5 +121,23 @@ describe('no new dead weight class', () => {
 
   it('does not count the live classes as dead', () => {
     for (const w of EMITTED) expect(countDead(`font-${w}`)).toBe(0)
+  })
+
+  // Positive controls. Stripping comments must not have blunted the check:
+  // a real className still counts, and only the comment stops counting.
+  it('still catches a dead class in real markup', () => {
+    expect(countDead('<span className="text-sm font-normal" />')).toBe(1)
+    expect(countDead('cn("font-normal", x)')).toBe(1)
+    expect(countDead('className={`font-normal ${y}`}')).toBe(1)
+  })
+
+  it('ignores a dead class named in a comment', () => {
+    expect(countDead('/* font-normal emits nothing */')).toBe(0)
+    expect(countDead('// use font-regular, never font-normal')).toBe(0)
+  })
+
+  it('does not truncate a URL when stripping line comments', () => {
+    expect(countDead('const u = "https://x.test/a" // font-normal')).toBe(0)
+    expect(countDead('const u = "https://x.test/font-normal"')).toBe(1)
   })
 })
