@@ -2,16 +2,15 @@
  * Register interest — the destination every membership and NI Care call to
  * action leads to.
  *
- * It does not yet collect anything, and that is deliberate rather than
- * unfinished. The table that would hold an interest registration is migration
- * 0083, which is written and locally proven but UNAPPLIED, pending Founder
- * authorisation. A form posting into nothing would be worse than no form: it
- * would take a person's details, promise to be in touch, and discard them.
+ * It collects a first name and one way to reply, and nothing else. Migration
+ * 0083 is APPLIED, so a registration now lands in a real table that an
+ * administrator can act on — which is what makes the form honest. Until it was
+ * applied this page deliberately collected nothing, because a form posting into
+ * nowhere would take a person's details, promise to be in touch, and discard
+ * them.
  *
- * So the page does the honest thing. It says plainly what is open, what is not,
- * and what will happen — and it offers the free account, which genuinely works
- * today and is the thing a person can actually do. When 0083 is applied, the
- * form replaces the notice; the copy around it already holds.
+ * The free account still sits alongside it, because it is the thing a person
+ * can actually use today rather than a promise about later.
  *
  * The purposes match 0083's CHECK constraint exactly, so the form that lands
  * here later needs no new vocabulary.
@@ -23,6 +22,7 @@
  */
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { InterestForm } from '@/components/interest-form'
 
 export const metadata: Metadata = {
   title: 'Register interest',
@@ -92,12 +92,29 @@ export default function RegisterInterestPage({
       <div className="mx-auto max-w-3xl px-6 py-20">
         <h1 className="font-display text-4xl text-text-primary">{heading}</h1>
         <p className="mt-6 text-lg leading-relaxed text-text-secondary">{body}</p>
-        <Link
-          href="/apply"
-          className="mt-8 inline-flex rounded-xl bg-brand-default px-5 py-3 text-sm font-semibold text-text-inverted transition-colors hover:bg-brand-hover"
-        >
-          Apply to join the network
-        </Link>
+        {/* W4 asks the public recruitment entry to take basic professional
+            contact and interest only. The detailed application — credentials,
+            insurance, scope, a bio and a statement of motivation — is preserved
+            at /apply for the authenticated stage that follows, and is offered
+            here for anyone ready to go straight to it. */}
+        <InterestForm purpose="practitioner_recruitment" source="web:apply-entry" />
+
+        <div className="mt-8 rounded-2xl border border-border-default bg-surface-raised p-6">
+          <h2 className="font-semibold text-text-primary">
+            Ready to apply in full?
+          </h2>
+          <p className="mt-2 text-text-secondary">
+            The full application asks about your credentials, insurance and
+            scope of practice. It takes longer, and you will need your
+            registration details to hand.
+          </p>
+          <Link
+            href="/apply"
+            className="mt-5 inline-flex rounded-xl border border-border-strong px-5 py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-muted"
+          >
+            Go to the full application
+          </Link>
+        </div>
       </div>
     )
   }
@@ -107,24 +124,20 @@ export default function RegisterInterestPage({
       <h1 className="font-display text-4xl text-text-primary">{heading}</h1>
       <p className="mt-6 text-lg leading-relaxed text-text-secondary">{body}</p>
 
-      <div className="mt-10 rounded-2xl border border-border-default bg-surface-raised p-8">
+      <InterestForm purpose={purpose} />
+
+      <div className="mt-8 rounded-2xl border border-border-default bg-surface-raised p-6">
         <h2 className="font-semibold text-text-primary">
-          We are not collecting details yet
+          Or start with a free account
         </h2>
-        <p className="mt-3 text-text-secondary">
-          We would rather tell you that than take your email and leave it
-          somewhere until we are ready. Registering interest will open shortly,
-          on this page.
+        <p className="mt-2 text-text-secondary">
+          It costs nothing, needs no card, and opens the workshops and the
+          library today — rather than when this does.
         </p>
-        <p className="mt-4 text-text-secondary">
-          In the meantime, a free account is open now. It costs nothing, needs no
-          card, and gives you the workshops and the library — and it means we can
-          reach you when membership opens.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-5 flex flex-wrap gap-3">
           <Link
             href="/signup"
-            className="rounded-xl bg-brand-default px-5 py-3 text-sm font-semibold text-text-inverted transition-colors hover:bg-brand-hover"
+            className="rounded-xl border border-border-strong px-5 py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-muted"
           >
             Create a free account
           </Link>

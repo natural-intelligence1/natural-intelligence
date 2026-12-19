@@ -30,7 +30,15 @@ const WEB = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EMITTED = ['light', 'regular', 'medium', 'semibold', 'bold']
 
 /** Tailwind defaults that this project's scale does NOT emit. */
-const DEAD = ['font-normal', 'font-thin', 'font-extralight', 'font-black', 'font-extrabold']
+const DEAD = [
+  'font-normal', 'font-thin', 'font-extralight', 'font-black', 'font-extrabold',
+  // The design tokens define no feedback scale, so these emit no CSS at all.
+  // They are easy to write because they read exactly like a design system that
+  // does have them; the repo's error styling is the red-* scale. Caught once on
+  // the interest form, where an error message would have rendered unstyled.
+  'bg-feedback-error-surface', 'text-feedback-error-text',
+  'bg-feedback-success-surface', 'text-feedback-success-text',
+]
 
 /**
  * Files that already contained a dead class when this test was written, with

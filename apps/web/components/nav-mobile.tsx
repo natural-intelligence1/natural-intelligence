@@ -44,9 +44,6 @@ export function NavMobile({ isLoggedIn }: NavMobileProps) {
             />
           </div>
           <nav className="flex flex-col px-4 py-2 gap-1">
-            <Link href="/directory" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
-              {copy.nav.directory}
-            </Link>
             <Link href="/ni-care" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.niCare}
             </Link>

@@ -1,6 +1,10 @@
 -- ─── 0081: a signed Protocol's status is clinical, so only a clinician moves it ─
 --
--- Prepared for Founder approval. NOT APPLIED.
+-- APPLIED to Production 2026-12-17 as 20261217191041. Catalogue 80 -> 81.
+-- Verified after application: status, assigned_by and rootfinder_session_id all
+-- named in the guard; the Lead lifecycle policy present as UPDATE to
+-- authenticated; three triggers still on member_protocols (the fourth is on
+-- member_protocol_items, a different table); 0 protocol rows, unchanged.
 --
 -- 0080 made the Lead the only author of a case Protocol and shut the client out
 -- of case-linked clinical plans. Reading the four triggers afterwards showed

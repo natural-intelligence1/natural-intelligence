@@ -20,6 +20,7 @@ const navLinks = [
   { href: '/applications',  label: copy.nav.applications },
   { href: '/practitioners', label: copy.nav.practitioners },
   { href: '/support',       label: copy.nav.support },
+  { href: '/enquiries',     label: copy.nav.enquiries },
   { href: '/workshops',     label: copy.nav.workshops },
   { href: '/resources',     label: copy.nav.resources },
   { href: '/members',       label: copy.nav.members },

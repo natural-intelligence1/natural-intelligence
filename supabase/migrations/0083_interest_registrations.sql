@@ -1,6 +1,16 @@
 -- ─── 0083: somewhere to put a public enquiry that is not a clinical record ────
 --
--- Prepared for Founder approval. NOT APPLIED.
+-- APPLIED to Production 2026-12-17 as 20261217191148. Catalogue 81 -> 82.
+--
+-- Note the number: the CATALOGUE counts applied migrations, not file numbers.
+-- 0082 is held, so file 0083 took the count to 82 and file 0084 will take it to
+-- 83. "Catalogue 83" will NOT mean "migration 0083". The directive asked for
+-- this non-consecutive application to be recorded explicitly; this is that
+-- record.
+--
+-- Verified after application: RLS on; anon and authenticated hold NO privilege
+-- at all; service_role holds the full set; both policies present; no clinical,
+-- symptom, history, document or hardship column exists; 0 rows.
 --
 -- Numbered 0083 because the brief reserves 0082 for the clinical collection
 -- control (Part D1). The two touch different tables and neither depends on the

@@ -65,7 +65,10 @@ const navLinks = [
   { label: copy.nav.workshops,  href: '/workshops' },
   { label: copy.nav.resources,  href: '/resources' },
   { label: copy.nav.impact,     href: '/impact' },
-  { label: copy.nav.directory,  href: '/directory' },
+  // The practitioner directory is withdrawn from public discovery. It is gone
+  // from the sitemap and from here, and /directory now redirects — because
+  // hiding a navigation link is not access control, and a link removed while
+  // the page still answers is only tidier, not more private.
   { label: copy.nav.about,      href: '/about' },
   { label: copy.nav.apply,      href: '/apply' },
 ]

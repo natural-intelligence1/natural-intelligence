@@ -12,6 +12,18 @@ const PUBLIC_ROUTES = [
   // /membership did so on its first load.
   '/membership', '/membership/interest', '/ni-care', '/impact',
   '/about', '/apply', '/support',
+  // The API routes behind the public forms.
+  //
+  // The matcher covers /api as well, and the allow-list fails closed, so an
+  // anonymous POST to one of these was answered with a 307 to /auth/login —
+  // which fetch() follows, so the browser saw 200 and an HTML login page while
+  // the submission went nowhere. /api/support in particular states in its own
+  // header that unauthenticated submission is deliberate for Phase 1, so the
+  // public support form has been silently dropping anonymous enquiries.
+  //
+  // /api/apply and /api/notify are deliberately NOT here: /apply is behind
+  // sign-in, so its callers already have a session.
+  '/api/interest', '/api/support',
   '/legal/terms', '/legal/privacy', '/legal/cookies',
   // Living Galaxy QA/reference route. Public so Preview reviewers and the
   // Playwright suite can reach it without an account. It is flag-gated

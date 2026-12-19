@@ -2379,3 +2379,257 @@ with the ICO registration and privacy-notice work in D5.
 The website pages, the migrations' authorship, the audits, the test suites, the
 security corrections, the statutory footer, the held-copy register — all done or
 in progress, none of it blocked.
+
+---
+
+# §14 — Migrations 0081 and 0083 applied; 0084 held at the dialog; 0082 revised
+
+## The catalogue number is not the file number
+
+Worth stating before anything else, because it will mislead otherwise. The
+catalogue counts **applied** migrations. With 0082 held:
+
+| action | file | catalogue |
+|---|---|---|
+| applied 2026-12-17 | 0081 | 80 → **81** |
+| applied 2026-12-17 | 0083 | 81 → **82** |
+| awaiting the dialog | 0084 | 82 → 83 when it lands |
+| revised, unapplied | 0082 | — |
+
+So "catalogue 83" will mean *file 0084*. This is the explicit record of
+non-consecutive application the directive asked for.
+
+## 0081 — applied, verified
+
+`20261217191041`. After application: `status`, `assigned_by` and
+`rootfinder_session_id` all named in the guard; the Lead lifecycle policy
+present as UPDATE to authenticated; three triggers still on `member_protocols`;
+0 protocol rows, unchanged; clinical rows 90/4/6 unchanged; hold closed.
+
+The comment said "four triggers" and only three are on the table. Both are
+right — the fourth, `trg_signed_protocol_items_immutability`, is on
+`member_protocol_items`. Checked rather than assumed, because a trigger count
+that drops after a migration is exactly the sort of thing one should not wave
+through.
+
+## 0083 — applied, verified
+
+`20261217191148`. RLS on; **anon and authenticated hold no privilege at all**;
+service_role holds the full set; both policies present; no clinical, symptom,
+history, document or hardship column exists; 0 rows.
+
+The directive also asks for server-side validation, rate limiting, duplicate
+handling, a privacy notice and truthful acknowledgements. Those are properties
+of the *form*, not the table, and belong to W4 — the table's contribution is
+that there is nowhere to put what the form must not ask for.
+
+## 0084 — held at the Supabase confirmation dialog
+
+Two `drop policy` statements make it a destructive operation, so Supabase asks
+for confirmation. The first attempt expired after ten minutes; the second was
+left overnight and timed out after 27 hours. State checked afterwards and
+**nothing partially applied**: catalogue 82, anon still holds EXECUTE on all
+three functions, both old policies still present, both new ones absent.
+
+Before application, the directive's two 0084 requirements were discharged:
+
+**Legitimate consumers traced.** `complete_practitioner_work` is called through
+an authenticated client in `completeWorkItem.ts`; `set_clinical_notes_on_sex`
+through an authenticated client in `setClinicalNotesOnSex.ts`;
+`practitioner_agreements` is read by `getCurrentAgreement`, behind sign-in;
+`post_likes` is read in the community page **only inside `if (user && …)`** and
+filtered to the current user, on posts the page has already filtered to
+`status='published'` — which is exactly what the replacement policy permits. No
+access regression.
+
+**The `lock_case` finding, resolved.** It is SECURITY INVOKER, so it carries no
+privilege of its own; it reads and writes nothing; its advisory lock is
+transaction-scoped while PostgREST commits each RPC in its own transaction, so
+an anonymous caller cannot hold it past the request; and **nothing in the
+application calls it at all**. Not exploitable. Revoked as least privilege, not
+as an incident fix.
+
+## 0082 — revised against §2
+
+### What the first candidate got wrong
+
+Two defects, both named in the directive, and both fair:
+
+1. **It treated a test designation as proof the data was synthetic.** It is not.
+   `is_test_data` says who an account is *for*, not what someone has typed into
+   it. A test-designated account can hold a real person's real symptoms and the
+   flag would neither stop it nor notice.
+2. **Turning genuine collection on would have authorised every registered
+   account holding a consent row.** That is a switch, not a pilot. The Founder
+   wanting to collect his own health data is not a decision to start collecting
+   everyone's.
+
+### The condition now
+
+Consent, ownership and authenticated identity as before, and then **exactly one
+of two disjoint pathways**, each with its own activation control:
+
+- **synthetic** — a designated test identity, **and testing mode actively ON**
+- **genuine** — explicitly pilot-eligible, **not** a test identity, **and
+  genuine collection ON**
+
+`not is_test_data` on the genuine branch is what keeps genuine clinical
+information off the test override: no account can be synthetic for one purpose
+and real for another. Requiring `testing_mode.enabled` on the synthetic branch
+is the directive's "subject to the existing activation controls" — previously a
+test identity could collect whether or not anyone had switched testing on, which
+is how a designation came to be mistaken for proof.
+
+Pilot eligibility is **per person**, because consent is per person and a pilot is
+a list of people rather than a state of the world.
+
+### What applying it stops, stated plainly
+
+Both controls are OFF in Production and the testing activation hold is closed, so
+after 0082 **no account can have clinical data collected until the Founder
+acts** — including the test identities that own all 101 existing clinical rows.
+The walkthrough path closes until testing mode is switched on, which needs the
+hold opened first.
+
+That is the directive's intent rather than a side effect, but it changes
+something that works today. Reopening the synthetic path is two authorised
+operations that already exist; no migration is needed to reverse it.
+
+### Beyond RLS, as §2 required
+
+| path | finding |
+|---|---|
+| `complete_intake_with_case` | SECURITY **INVOKER** — RLS applies, condition governs it |
+| `set_clinical_notes_on_sex` | SECURITY **DEFINER** — bypasses RLS, so a trigger governs it |
+| `handle_new_user` | SECURITY DEFINER, touches `user_personalisation` but writes **no** clinical column. Checked, so signup is unaffected |
+| storage `lab-reports` | **a real gap** — "Members can upload own lab reports" tested ownership and nothing else, so a member refused the `lab_reports` row could still upload the PDF. Row and file now answer to the same rule |
+| service_role | left alone — it is the authorised application pathway |
+
+### Nobody grants themselves authority
+
+`Users can update own profile` carries **no column restriction**, so without a
+guard a person could set their own `is_test_data` or eligibility. Rather than add
+a second trigger, the **existing** `guard_profile_test_designation` was extended
+to watch both columns, keeping its 0075 caller test, its advisory lock and its
+audit record.
+
+### Still deliberately not gated
+
+Reading your own record, erasing your own record, and deleting your own uploaded
+file stay on ownership alone. A switch between a person and their own health
+data inverts the point of the gate.
+
+### Proof: 34/34, applying the migration file
+
+Three of my own mistakes on the way, all caught by the suite:
+
+- The shim inlined `select … from profiles` inside a policy **on** `profiles`.
+  Postgres refuses that outright — *infinite recursion detected in policy for
+  relation "profiles"*. Production reads admin-ness through the SECURITY DEFINER
+  `is_admin()` for exactly this reason; that is not a style choice.
+- Four security assertions came back **allowed**, and the tell was
+  `.toMatch() expects a string, but got object` — `null` is `typeof object`. The
+  cause: an UPDATE **reads before it writes**, and with RLS on and no SELECT
+  policy the row is invisible, so the statement matches zero rows, raises
+  nothing, and a BEFORE trigger never fires. A refusal and a silent no-op look
+  identical from the client. Worth remembering: *an UPDATE that matches nothing
+  is not an error.*
+- `service_role` was created without `BYPASSRLS`, so its tests would have passed
+  by matching zero rows rather than by being refused — passing for the wrong
+  reason, which is worse than failing.
+
+---
+
+## §15 — The interest journey, end to end (19 December 2026)
+
+### What changed from a backend into a journey
+
+0083 created a table. This section is the part a person can actually reach: a
+form, a validated write path, and a place in the Cockpit where the result lands.
+
+| piece | file | state |
+|---|---|---|
+| validation | `apps/web/lib/interestValidation.ts` | pure module, 16 tests |
+| write path | `apps/web/app/api/interest/route.ts` | rate-limited, duplicate-aware |
+| the form | `apps/web/components/interest-form.tsx` | notice at point of collection |
+| the page | `apps/web/app/membership/interest/page.tsx` | form replaces the holding notice |
+| the queue | `apps/admin/app/(protected)/enquiries/page.tsx` | admin-only, test rows badged |
+
+### Verified in a real browser, not inferred
+
+Dev server on 3101, every refusal exercised against the running route:
+
+| submitted | answer |
+|---|---|
+| `symptoms: 'headaches'` | 400 — `Unexpected field: symptoms` |
+| `hardship: 'x'` | 400 — `Unexpected field: hardship` |
+| no email and no phone | 400 — asks for one |
+| `purpose: 'intake'` | 400 — `Unknown purpose` |
+| `email: 'nope'` | 400 — does not look right |
+| no first name | 400 — asks for it |
+| a complete registration | 201, row written |
+| the same thing again | 200 `duplicate: true`, **no second row** |
+| same address, other purpose | 201 — correctly not a duplicate |
+
+The clinical and hardship refusals are the §1 requirement that the forms must
+not solicit clinical information or hardship narratives. They are enforced by
+rejecting unknown keys outright rather than by ignoring them, so a field nobody
+anticipated is refused too.
+
+### Two defects found by doing it rather than reading it
+
+**1. Every public API route was redirecting anonymous callers to sign-in.**
+
+`middleware.ts` matches `/api` as well, and its allow-list fails closed, so an
+anonymous `POST /api/interest` was answered with a 307 to `/auth/login`. `fetch`
+follows that, so the browser saw **200 and an HTML login page** while the
+submission went nowhere — a failure that looks exactly like success.
+
+This was not only the new route. `/api/support` states in its own header that
+unauthenticated submission is deliberate for Phase 1, and `/support` is a public
+page, so **the public support form has been silently dropping anonymous
+enquiries in Production**. Verified before claiming it: all four of
+`/api/interest`, `/api/support`, `/api/apply` and `/api/notify` landed on
+`/auth/login`. `/api/interest` and `/api/support` are now named in the
+allow-list; `/api/apply` and `/api/notify` deliberately are not, because
+`/apply` is behind sign-in and its callers already hold a session.
+
+**2. Two Tailwind classes that emit no CSS.**
+
+The error message used `bg-feedback-error-surface` and
+`text-feedback-error-text`. The design tokens define no `feedback` scale at all,
+so an error would have rendered unstyled — the same silent failure as
+`font-normal`. Caught by grepping for existing usage before wiring the component
+in: the only two occurrences in the repository were my own. Replaced with the
+`red-*` scale the repo actually uses, and both names added to the dead-class
+guard so they cannot return.
+
+### The two rows in Production
+
+Verifying the journey required writing to the live table. Two rows exist,
+`VERIFYDELETE / verify-delete-me@example.invalid`, both now
+`is_test_data = true` with a note saying they are safe to delete. They are kept
+rather than removed so the Founder can see the pipeline working; the Cockpit
+badges them **Test** so they can never be mistaken for a person waiting for a
+reply. Remove with:
+
+```sql
+delete from public.interest_registrations
+ where email = 'verify-delete-me@example.invalid';
+```
+
+### What is NOT proven
+
+The Cockpit view is **UI connected, not authenticated end-to-end verified**. It
+compiles, it is in the admin build (37 routes, up from 36) and its authority
+check is the same `profiles.role = 'admin'` guard every other admin page uses —
+but nobody has signed in as an administrator and looked at it, because that
+needs the Founder's own session. That distinction is the one §9 asks for and it
+is not being blurred here.
+
+### Gate
+
+`node scripts/verify.mjs` — real exit **0**, VERIFIED, 8 checks:
+type-check 6/6; web **143** passed / 12 files (was 127/11); db 1,966 / 105 with
+**157 tests in 10 whole files skipped and reported as skipped**; galaxy 6/1;
+builds admin **37**, care 23, web **55** routes.
