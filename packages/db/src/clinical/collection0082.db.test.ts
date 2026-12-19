@@ -28,6 +28,8 @@ const ORDINARY      = '33333333-3333-3333-3333-333333333333' // genuine, NOT eli
 const ADMIN         = '44444444-4444-4444-4444-444444444444'
 const WITHDRAWN     = '55555555-5555-5555-5555-555555555555' // consent withdrawn
 const BOTH_FLAGS    = '66666666-6666-6666-6666-666666666666' // test AND eligible
+const PRACTITIONER  = '77777777-7777-7777-7777-777777777777' // holds work on PILOT's case
+const OTHER_PRAC    = '88888888-8888-8888-8888-888888888888' // a practitioner, not on that case
 
 let db: PGlite
 
@@ -141,6 +143,17 @@ beforeAll(async () => {
       religious_content_preference text, clinical_notes_on_sex text
     );
 
+    -- The care spine, enough of it for the practitioner's authority to be real.
+    create table public.client_cases (
+      id uuid primary key default gen_random_uuid(),
+      client_id uuid not null references public.profiles(id)
+    );
+    create table public.case_practitioner_work (
+      id uuid primary key default gen_random_uuid(),
+      case_id uuid not null references public.client_cases(id),
+      practitioner_id uuid not null references public.profiles(id)
+    );
+
     -- The storage surface, enough of it to evaluate the real policy.
     create table storage.objects (
       id uuid primary key default gen_random_uuid(),
@@ -177,6 +190,28 @@ beforeAll(async () => {
       insert into public.admin_audit (actor, actor_role, action, subject_table, subject_id, detail)
       values (p_actor, p_role, p_action, p_table, p_subject, p_detail);
     $DQ$;
+
+    -- Production's clinical-notes RPC, copied from pg_get_functiondef. The
+    -- suite previously asserted that the practitioner pathway still wrote the
+    -- column without this function existing at all, so what it really
+    -- exercised was a bare owner UPDATE with no JWT — the one caller the
+    -- guard waves through. The actual pathway was never run.
+    create or replace function public.set_clinical_notes_on_sex(p_user_id uuid, p_notes text)
+    returns void language plpgsql security definer set search_path to 'public' as $DQ$
+    DECLARE v_caller_id uuid := auth.uid(); v_authorised boolean;
+    BEGIN
+      IF v_caller_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+      SELECT EXISTS (
+        SELECT 1 FROM case_practitioner_work cpw
+        JOIN client_cases cc ON cc.id = cpw.case_id
+        WHERE cc.client_id = p_user_id AND cpw.practitioner_id = v_caller_id
+      ) INTO v_authorised;
+      IF NOT v_authorised THEN RAISE EXCEPTION 'Not authorised to update clinical notes for this client'; END IF;
+      INSERT INTO public.user_personalisation (user_id, clinical_notes_on_sex)
+      VALUES (p_user_id, p_notes)
+      ON CONFLICT (user_id) DO UPDATE
+        SET clinical_notes_on_sex = EXCLUDED.clinical_notes_on_sex;
+    END; $DQ$;
 
     alter table public.profiles             enable row level security;
     alter table public.consent_records      enable row level security;
@@ -260,12 +295,18 @@ beforeAll(async () => {
       ('${ORDINARY}',    'member', false),
       ('${WITHDRAWN}',   'member', false),
       ('${BOTH_FLAGS}',  'member', true),
-      ('${ADMIN}',       'admin',  false);
+      ('${ADMIN}',       'admin',  false),
+      ('${PRACTITIONER}','practitioner', false),
+      ('${OTHER_PRAC}',  'practitioner', false);
     insert into public.consent_records (profile_id, withdrawn_at) values
       ('${TEST_MEMBER}', null), ('${PILOT}', null), ('${ORDINARY}', null),
       ('${BOTH_FLAGS}',  null), ('${ADMIN}', null),
       ('${WITHDRAWN}',   now());
     insert into public.user_personalisation (user_id) values ('${PILOT}');
+    insert into public.client_cases (id, client_id)
+      values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${PILOT}');
+    insert into public.case_practitioner_work (case_id, practitioner_id)
+      values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '${PRACTITIONER}');
   `)
 })
 
@@ -513,7 +554,9 @@ describe('after 0082', () => {
     ).toBeNull()
   })
 
-  it('the practitioner pathway still writes the column', async () => {
+  it('the owner pathway still writes the column', async () => {
+    // A bare exec with no JWT: auth.uid() is null, which is the migration
+    // owner and the service role. Named for what it actually exercises.
     await db.exec(
       `update public.user_personalisation set clinical_notes_on_sex = 'by the owner'
        where user_id = '${PILOT}'`)
@@ -521,6 +564,61 @@ describe('after 0082', () => {
       `select clinical_notes_on_sex as n from public.user_personalisation
        where user_id = '${PILOT}'`)
     expect((r.rows[0] as { n: string }).n).toBe('by the owner')
+  })
+
+  // The pathway the guard exists to preserve, run for the first time.
+  //
+  // The first revision refused it. auth.uid() reads a session GUC, and
+  // SECURITY DEFINER switches current_user without touching that GUC, so the
+  // RPC arrives at the trigger carrying the practitioner’s own uid. The guard
+  // allowed only a null uid, and set_clinical_notes_on_sex raises
+  // 'Authentication required' on a null uid — so the two conditions were
+  // mutually exclusive and no caller on earth could satisfy both.
+  it('a practitioner holding work on the case writes the note through the RPC', async () => {
+    const err = await refused(PRACTITIONER,
+      `select public.set_clinical_notes_on_sex('${PILOT}', 'seen in clinic')`)
+    expect(err, 'the treating practitioner was locked out of the clinical column').toBeNull()
+
+    const r = await db.query(
+      `select clinical_notes_on_sex as n from public.user_personalisation
+       where user_id = '${PILOT}'`)
+    expect((r.rows[0] as { n: string }).n).toBe('seen in clinic')
+  })
+
+  it('a practitioner with no work on the case is refused, through the RPC', async () => {
+    expect(
+      await refused(OTHER_PRAC,
+        `select public.set_clinical_notes_on_sex('${PILOT}', 'not my client')`),
+    ).toMatch(/not authorised/i)
+  })
+
+  it('a practitioner with no work on the case writes nothing, going direct', async () => {
+    // Same authority question, asked without the RPC.
+    //
+    // This one does NOT raise, and that is worth stating plainly rather than
+    // asserting a refusal that never comes. up_member_update restricts the
+    // row to its owner, so for another practitioner PILOT’s row is invisible,
+    // the UPDATE matches nothing and the trigger is never reached. RLS stops
+    // it one layer before the guard would.
+    //
+    // So the assertion is what actually matters: the column did not move.
+    // Asserting an exception here would have been asserting the wrong layer,
+    // and would start failing the day the row became visible for some other
+    // good reason — with the guard still holding.
+    const before = await db.query(
+      `select clinical_notes_on_sex as n from public.user_personalisation
+       where user_id = '${PILOT}'`)
+
+    await refused(OTHER_PRAC,
+      `update public.user_personalisation set clinical_notes_on_sex = 'not my client'
+       where user_id = '${PILOT}'`)
+
+    const after = await db.query(
+      `select clinical_notes_on_sex as n from public.user_personalisation
+       where user_id = '${PILOT}'`)
+    expect((after.rows[0] as { n: string }).n,
+      'an unrelated practitioner changed a clinical note').toBe((before.rows[0] as { n: string }).n)
+    expect((after.rows[0] as { n: string }).n).not.toBe('not my client')
   })
 
   // ─── the authorised application pathway is untouched ────────────────────

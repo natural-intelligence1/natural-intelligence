@@ -366,21 +366,47 @@ security definer
 set search_path to 'public'
 as $function$
 declare
-  v_old text := case when tg_op = 'UPDATE' then old.clinical_notes_on_sex else null end;
+  v_old   text := case when tg_op = 'UPDATE' then old.clinical_notes_on_sex else null end;
+  v_actor uuid := auth.uid();
 begin
   if new.clinical_notes_on_sex is not distinct from v_old then
     return new;
   end if;
 
-  -- The migration owner and the service role are the authorised pathways;
-  -- set_clinical_notes_on_sex runs as the owner and does its own practitioner
-  -- check before it reaches here.
-  if auth.uid() is null then
+  -- No end-user session: the migration owner and the service role, which are
+  -- the application's own authorised pathways.
+  if v_actor is null then
+    return new;
+  end if;
+
+  -- An end-user session may write this column only with the authority
+  -- set_clinical_notes_on_sex itself requires: a practitioner holding work on
+  -- this client's case.
+  --
+  -- This checks the AUTHORITY, not the call path, and it has to. SECURITY
+  -- DEFINER changes current_user and leaves auth.uid() alone -- auth.uid()
+  -- reads a session GUC (request.jwt.claim.sub), which the privilege switch
+  -- does not touch. So the RPC reaches this trigger carrying the practitioner's
+  -- OWN uid, indistinguishable from a direct write.
+  --
+  -- The first draft refused every non-null uid and allowed only a null one.
+  -- But set_clinical_notes_on_sex raises 'Authentication required' when
+  -- auth.uid() is null, so the two conditions were mutually exclusive and no
+  -- caller could satisfy both: the guard killed the very pathway it was
+  -- written to protect. Proven on PostgreSQL 17.6 with a synthetic fixture --
+  -- the practitioner's RPC call failed inside the function, at its own INSERT.
+  if exists (
+    select 1
+    from public.case_practitioner_work cpw
+    join public.client_cases cc on cc.id = cpw.case_id
+    where cc.client_id = new.user_id
+      and cpw.practitioner_id = v_actor
+  ) then
     return new;
   end if;
 
   raise exception
-    'clinical_notes_on_sex is written by a practitioner through set_clinical_notes_on_sex, not directly'
+    'clinical_notes_on_sex may be written only by a practitioner working on this client''s case'
     using errcode = '42501';
 end $function$;
 
@@ -393,7 +419,9 @@ create trigger guard_clinical_notes
 comment on function public.guard_clinical_notes_column() is
   'Stops a member writing their own clinical_notes_on_sex directly. The column '
   'belongs to the practitioner pathway, whose authority check the table policy '
-  'would otherwise let anyone walk around.';
+  'would otherwise let anyone walk around. The trigger re-checks that authority '
+  'rather than the call path, because SECURITY DEFINER leaves auth.uid() intact '
+  'and the RPC is therefore indistinguishable from a direct write.';
 
 -- ─── 7. the genuine switch ─────────────────────────────────────────────────
 
