@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { copy } from '@/lib/copy'
+import { postJson } from '@/lib/postJson'
 
 async function submitSupportRequest(data: {
   full_name: string
@@ -12,16 +13,13 @@ async function submitSupportRequest(data: {
   description: string
   urgency: string
 }): Promise<{ error?: string }> {
-  const res = await fetch('/api/support', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  })
-  if (!res.ok) {
-    const json = await res.json().catch(() => ({}))
-    return { error: json.error ?? copy.auth.errors.generic }
-  }
-  return {}
+  // Checking res.ok alone is what lost anonymous enquiries in Production:
+  // middleware redirected the POST to /auth/login, fetch followed it, and the
+  // 200 HTML login page passed res.ok — so this page showed its confirmation
+  // panel and nothing was written. postJson requires a genuine JSON { ok: true }
+  // from the route itself, so a redirect can never again read as a success.
+  const result = await postJson('/api/support', data, copy.auth.errors.generic)
+  return result.ok ? {} : { error: result.error }
 }
 
 const REQUEST_TYPE_ICONS: Record<string, string> = {

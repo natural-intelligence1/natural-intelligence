@@ -4,6 +4,7 @@ import {
   createServerSupabaseClient,
   buildSignupConsentPayload, canSignSignupConsent,
   CONSENT_TEXT_VERSION, SIGNUP_CONSENT_METADATA_KEY,
+  sendEmail, memberSignupEmail,
   type ConsentPurpose,
 } from '@natural-intelligence/db'
 import { redirect } from 'next/navigation'
@@ -86,20 +87,28 @@ export async function signupWithConsent(formData: FormData) {
       persisted:        false,
     }))
 
-    // Fire-and-forget notify (best effort)
+    // Notify NI that someone joined (best effort, never fatal).
+    //
+    // This used to POST to our own /api/notify over HTTP. A server action's
+    // fetch carries no session cookies, so middleware — whose allow-list fails
+    // closed — answered it with a 307 to /auth/login; fetch followed that to a
+    // 200 HTML page, the await resolved cleanly, and the catch below never
+    // fired. Every signup notification was being discarded in silence.
+    //
+    // /api/notify is NOT the fix: it sends mail with no authentication check,
+    // so allow-listing it would hand anyone an open mailer pointed at NI. The
+    // route is a thin wrapper over these two helpers, so call them directly and
+    // drop the HTTP hop altogether.
     try {
-      await fetch(`${process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'}/api/notify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'signup',
-          fullName,
-          email,
-          joinedAt: decidedAt.toISOString(),
-        }),
-      })
-    } catch {
-      // Non-fatal
+      await sendEmail(memberSignupEmail({
+        fullName,
+        email,
+        joinedAt: decidedAt.toISOString(),
+      }))
+    } catch (err) {
+      // Non-fatal: a missed notification must never block a signup. Logged,
+      // because the previous version's silence is the whole reason this is here.
+      console.error('[signup] member signup notification failed:', err)
     }
   }
 

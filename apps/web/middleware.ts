@@ -8,6 +8,22 @@ const PUBLIC_ROUTES = [
   '/auth/forgot-password', '/auth/update-password',
   '/directory', '/workshops', '/resources', '/community',
   '/about', '/apply', '/support',
+  // The API route behind the public support form.
+  //
+  // The matcher below covers /api too, and this allow-list fails closed, so an
+  // anonymous POST to /api/support was answered with a 307 to /auth/login.
+  // fetch() follows redirects, so the caller saw 200 and an HTML login page —
+  // a failure shaped exactly like success. /api/support states in its own
+  // header that unauthenticated submission is deliberate for Phase 1, and it
+  // writes member_id: user?.id ?? null, so anonymous enquiries from the public
+  // /support page were being silently discarded in Production.
+  //
+  // /api/apply is deliberately NOT here: it returns 401 without a session by
+  // design, so it is already closed and must stay closed.
+  // /api/notify is deliberately NOT here either: it sends mail with no auth
+  // check, so allow-listing it would hand anyone an open mailer. Its only
+  // caller now invokes the email helper directly instead of posting to itself.
+  '/api/support',
   '/legal/terms', '/legal/privacy', '/legal/cookies',
   // Living Galaxy QA/reference route. Public so Preview reviewers and the
   // Playwright suite can reach it without an account. It is flag-gated
