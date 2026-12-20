@@ -14,15 +14,20 @@ const PUBLIC_ROUTES = [
   '/about', '/apply', '/support',
   // The API routes behind the public forms.
   //
-  // The matcher covers /api as well, and the allow-list fails closed, so an
-  // anonymous POST to one of these was answered with a 307 to /auth/login —
-  // which fetch() follows, so the browser saw 200 and an HTML login page while
-  // the submission went nowhere. /api/support in particular states in its own
-  // header that unauthenticated submission is deliberate for Phase 1, so the
-  // public support form has been silently dropping anonymous enquiries.
+  // The matcher below covers /api too, and this allow-list fails closed, so an
+  // anonymous POST to /api/support was answered with a 307 to /auth/login.
+  // fetch() follows redirects, so the caller saw 200 and an HTML login page —
+  // a failure shaped exactly like success. /api/support states in its own
+  // header that unauthenticated submission is deliberate for Phase 1, and it
+  // writes member_id: user?.id ?? null, so anonymous enquiries from the public
+  // /support page were being silently discarded in Production. Fixed on main
+  // in da3e616; /api/interest joins it here because this branch adds the route.
   //
-  // /api/apply and /api/notify are deliberately NOT here: /apply is behind
-  // sign-in, so its callers already have a session.
+  // /api/apply is deliberately NOT here: it returns 401 without a session by
+  // design, so it is already closed and must stay closed.
+  // /api/notify is deliberately NOT here either: it sends mail with no auth
+  // check, so allow-listing it would hand anyone an open mailer. Its only
+  // caller now invokes the email helper directly instead of posting to itself.
   '/api/interest', '/api/support',
   '/legal/terms', '/legal/privacy', '/legal/cookies',
   // Living Galaxy QA/reference route. Public so Preview reviewers and the

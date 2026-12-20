@@ -20,6 +20,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { postJson } from '@/lib/postJson'
 
 export type InterestPurpose =
   | 'membership'
@@ -51,21 +52,21 @@ export function InterestForm({
     setError(null)
     setState('sending')
     try {
-      const res = await fetch('/api/interest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          purpose,
-          first_name: firstName,
-          email: email.trim() === '' ? undefined : email,
-          phone: phone.trim() === '' ? undefined : phone,
-          source: source ?? `web:${purpose}`,
-          marketing_opt_in: marketing,
-        }),
-      })
-      if (!res.ok) {
-        const payload = (await res.json().catch(() => null)) as { error?: string } | null
-        setError(payload?.error ?? 'Something went wrong. Please try again.')
+      // postJson, not a bare res.ok check. fetch() follows redirects, so a
+      // middleware redirect to the sign-in page arrives as a 200 carrying an
+      // HTML page and res.ok is true — which is exactly how the public
+      // support form came to show a confirmation panel for enquiries that
+      // were never written. Success here means the route's own { ok: true }.
+      const result = await postJson('/api/interest', {
+        purpose,
+        first_name: firstName,
+        email: email.trim() === '' ? undefined : email,
+        phone: phone.trim() === '' ? undefined : phone,
+        source: source ?? `web:${purpose}`,
+        marketing_opt_in: marketing,
+      }, 'Something went wrong. Please try again.')
+      if (!result.ok) {
+        setError(result.error)
         setState('idle')
         return
       }
