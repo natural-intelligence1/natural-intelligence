@@ -2633,3 +2633,189 @@ is not being blurred here.
 type-check 6/6; web **143** passed / 12 files (was 127/11); db 1,966 / 105 with
 **157 tests in 10 whole files skipped and reported as skipped**; galaxy 6/1;
 builds admin **37**, care 23, web **55** routes.
+
+---
+
+## §16 — 19–20 December: the support hotfix, 0084, and the defect in 0082
+
+Three authorised pieces. Two shipped, one held with a reason.
+
+### 16.1 The support hotfix — LIVE at `da3e616`
+
+Released from canonical main on its own branch, carrying nothing from the
+website work. `503c88e..da3e616`, fast-forward, five files.
+
+The defect, restated from the code rather than from the symptom:
+`middleware.ts`'s matcher covers `/api`, and `PUBLIC_ROUTES` fails closed, so
+an anonymous POST was answered with a 307 to `/auth/login`. `fetch` follows
+redirects. The caller therefore received **HTTP 200 and an HTML login page**,
+and every caller checked `res.ok`. `res.ok` was true.
+
+Two live victims, both confirmed against the deployed site:
+
+| route | caller | consequence |
+|---|---|---|
+| `/api/support` | the public `/support` page | anonymous enquiries shown a confirmation panel and discarded |
+| `/api/notify` | the signup **server action**, by fetch to its own public URL | member signup notifications silently dropped |
+
+`/api/notify` was deliberately **not** allow-listed: it sends mail with no
+authentication check, so that would have handed anyone an open mailer. The
+server action now calls `sendEmail(memberSignupEmail(...))` directly. The route
+is left in place with no callers.
+
+`/api/apply` stays closed. It returns 401 without a session by design.
+
+Allow-listing alone would have fixed today's redirect and left the class
+intact, so `apps/web/lib/postJson.ts` replaces the `res.ok` check on both
+public forms: success requires the response **not to have been redirected**, to
+be **JSON**, and to carry the route's own **`{ ok: true }`**. A redirect is
+named as a redirect and logged.
+
+Verified with redirects NOT followed, local and then live:
+
+| probe | before | after (live) |
+|---|---|---|
+| `POST /api/support` `{}` | 307 → `/auth/login` | **400** `{"error":"Required fields missing"}` |
+| `POST /api/apply` | 307 | 307 — still closed |
+| `POST /api/notify` | 307 | 307 — still closed |
+| `GET /dashboard` | 307 | 307 — boundary intact |
+| `GET /support` | 200 | 200 |
+
+In the browser the form now shows the server's own *"Invalid email address"*
+instead of a success panel. Every payload was deliberately invalid, refused by
+validation before any insert: `support_requests` holds 1 row, from May 2026,
+**0 created in the last 3 hours**.
+
+Deployments on `da3e616`: web `dpl_DqUW82MTTkx7EL7E3RLktbhKthPW`, admin
+`dpl_FZaxxvyCqDmCmW3eZ1WhciifvEas`, care `dpl_Fxgz7vSUiDPWfWAk5TxxQtAM3eVT` —
+all READY, all production target.
+
+### 16.2 Migration 0084 — APPLIED, catalogue 82 → 83
+
+Contents byte-identical to the tested candidate: blob `27a9d47a`, unchanged
+since `7ec34b7`. (The `27a9d47a` recorded earlier is the git blob SHA-1, not a
+sha256 of content — reconciled rather than assumed.)
+
+Destructive statements: two `drop policy if exists`, each immediately followed
+by its replacement. No DELETE, TRUNCATE, DROP TABLE or DROP COLUMN. Both
+affected tables held **0 rows**, so nothing could be hidden.
+
+The dual-grant trap was real and visible in the ACL before applying:
+
+    complete_practitioner_work  =X/postgres | anon=X/postgres | ...
+                                ^^^^^^^^^^^   ^^^^^^^^^^^^^^^
+                                PUBLIC        and anon in its own right
+
+After:
+
+| function | anon | authenticated | service_role |
+|---|---|---|---|
+| `complete_practitioner_work` | **false** | true | true |
+| `set_clinical_notes_on_sex` | **false** | true | true |
+| `lock_case` | **false** | true | true |
+
+The identity helpers 0084 deliberately left alone — `is_admin`,
+`is_practitioner`, `is_active_practitioner`, `get_my_role` — all still
+EXECUTE-able by anon, so no RLS policy raises instead of returning false.
+
+**The `lock_case` finding, resolved explicitly.** It is SECURITY **INVOKER**,
+and it has no application callers: every TS match was the substring inside
+`trg_b`**`lock_case`**`_event_rewrite`. Its real callers are
+`perform public.lock_case(...)` inside other database functions and triggers
+(0071, 0072, 0073, 0075), whose roles — `postgres`, `authenticated`,
+`service_role` — all retain EXECUTE. Revoked from anon as least privilege, with
+no consumer affected.
+
+### 16.3 Migration 0082 — HELD. The guard refused the practitioner it protected
+
+§2 asked for verification of "privileged server-side and RPC write paths, not
+merely RLS policies". That condition is where it failed.
+
+The guard allowed a write to `clinical_notes_on_sex` only when `auth.uid()` was
+null, reasoning that `set_clinical_notes_on_sex` "runs as the owner".
+`SECURITY DEFINER` switches `current_user`. It does not touch the session GUC
+that `auth.uid()` reads:
+
+    auth.uid() = current_setting('request.jwt.claim.sub')   -- read from Production
+
+So the RPC reaches the trigger carrying the **practitioner's own uid**, and a
+guard keyed on *how* the write arrived cannot tell it from a direct write. And
+`set_clinical_notes_on_sex` raises `Authentication required` when `auth.uid()`
+IS null — so the function and the trigger demanded opposite things and **no
+caller could satisfy both**.
+
+Proven on PostgreSQL 17.6, local and disposable, before changing anything:
+
+    TEST A  practitioner, through the RPC
+    ERROR:  clinical_notes_on_sex is written by a practitioner through
+            set_clinical_notes_on_sex, not directly
+    PL/pgSQL function set_clinical_notes_on_sex(uuid,text) line 11
+
+The error is raised *inside* the function, at its own INSERT.
+
+The correction checks the **authority** — a practitioner holding work on this
+client's case — which is the condition the RPC itself enforces and the only
+form that survives being reached by two routes. The hole 0082 exists to close
+stays closed.
+
+| | original guard | corrected |
+|---|---|---|
+| practitioner via the RPC | **refused** ✗ | allowed ✓ |
+| member writes own clinical column | refused ✓ | refused ✓ |
+| unrelated practitioner | never reached | refused ✓ |
+
+**The suite claimed to cover this and did not.**
+
+    it('the practitioner pathway still writes the column')
+      await db.exec(`update ... set clinical_notes_on_sex = 'by the owner'`)
+
+A bare `exec` with no JWT — so `auth.uid()` was null and it took the one branch
+the guard waves through — against a harness that never created
+`set_clinical_notes_on_sex`, `client_cases` or `case_practitioner_work` at all.
+It was named for the pathway it refused. Renamed to what it tests; the harness
+now builds the care spine and Production's real RPC.
+
+Checked both ways: against the original guard the new practitioner test fails
+with *"the treating practitioner was locked out of the clinical column"*;
+against the corrected guard the file is **37/37**.
+
+One test asserts the column **did not move** rather than asserting a refusal:
+`up_member_update` makes the row invisible to an unrelated practitioner, so the
+UPDATE matches nothing and the trigger is never reached. RLS stops it a layer
+earlier. Asserting an exception there would have been asserting the wrong
+layer.
+
+### 16.4 Gate
+
+| | hotfix branch (`da3e616`) | website branch (`60b2940`) |
+|---|---|---|
+| verdict | VERIFIED, 5 checks | VERIFIED, 8 checks |
+| type-check | 6/6 | 6/6 |
+| web | *not in this branch's gate* — run separately: 84 tests, 6 files | 152 passed, 13 files |
+| db | 1899 passed, 101 files | 1969 passed, 105 files |
+| db skipped | not reported by this gate | **157 tests, 10 whole files, named** |
+| builds | admin 36 / care 23 / web 50 | admin 37 / care 23 / web 55 |
+
+Canonical main's gate runs unit tests in `packages/db` only, so the hotfix's own
+nine `postJson` tests would not have run in it. They were run directly rather
+than left unproven, and the gate fix was **not** cherry-picked: that commit
+(`b6c7a42`) also carries 0083, knowledge attribution and lockfile changes, which
+have no business in a hotfix.
+
+**PGlite vs real PostgreSQL, reconciled.** `collection0082.db.test.ts` runs on
+**PGlite**, in-process, applying the migration file itself. The A–H concurrency
+matrix and this session's `auth.uid()` proof ran on **real PostgreSQL 17.6**,
+portable, at `127.0.0.1:55432`, stopped afterwards and its probe database
+dropped. PGlite proves a migration's logic without a server; it is not a
+substitute for the concurrency work, and neither was ever run against
+Production.
+
+### 16.5 Safety
+
+Before running the db suite: confirmed by probe that vitest does **not** inject
+`packages/db/.env.test.local` into `process.env` — every Supabase variable
+unset inside the test runtime, so the 28 suites that gate on
+`NEXT_PUBLIC_SUPABASE_URL` skip and cannot reach Production. Canonical main has
+no production guard; the website branch does.
+
+Testing mode OFF, activation hold closed, both re-read after 0084.
