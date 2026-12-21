@@ -305,6 +305,14 @@ export const copy = {
       body:     'You need a Natural Intelligence account before you can apply. It only takes a minute — and your application answers are saved as you go.',
       signupCta:'Create account',
       loginCta: 'Already have an account? Log in',
+      // The full application asks for credentials, insurance and scope, so it
+      // needs an account to save answers against. Not everyone arriving here is
+      // ready for that, and until now this page was a dead end for them: the
+      // public recruitment capture W4 built already exists, but nothing led to
+      // it from the entry point the navigation actually points at.
+      lighterHeading: 'Not ready to create an account?',
+      lighterBody:    'Leave your professional contact details instead and we will be in touch. It takes a minute, asks nothing about your practice, and you can complete the full application later.',
+      lighterCta:     'Register your interest',
     },
     duplicateApplication: {
       heading: 'Application already submitted',
