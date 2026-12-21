@@ -29,6 +29,11 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 // test a schema nobody runs, so the harness applies the APPLIED pair.
 const MIGRATION = join(HERE, '../../../../supabase/migrations/0079_protocol_version_items.sql')
 const LEAD_WRITE = join(HERE, '../../../../supabase/migrations/0080_lead_may_write_the_protocol.sql')
+// 0081 is the last migration that touches a protocol table: a grep across 0082,
+// 0083 and 0084 finds no reference to member_protocols, protocol_version_items
+// or protocol_items. So applying 0079+0080+0081 IS the applied schema through
+// 0084 as far as these rules are concerned.
+const SIGNED_STATUS = join(HERE, '../../../../supabase/migrations/0081_a_signed_protocol_is_not_an_application_record.sql')
 const SCAFFOLD = join(HERE, '__fixtures__/liveSchemaScaffold.sql')
 
 const MEMBER_A = '11111111-1111-1111-1111-111111111111'
@@ -62,6 +67,7 @@ beforeAll(async () => {
   await db.exec('create role anon;')
   await db.exec(readFileSync(MIGRATION, 'utf8'))
   await db.exec(readFileSync(LEAD_WRITE, 'utf8'))
+  await db.exec(readFileSync(SIGNED_STATUS, 'utf8'))
   await db.exec(`
     insert into profiles (id, role) values ('${MEMBER_A}','member'),('${MEMBER_B}','member'),('${ADMIN}','admin');
     insert into practitioners (id, category) values ('${LEAD}','regulated_clinician'),('${STUDENT}','unregistered');
@@ -296,5 +302,131 @@ describe('DailyPath lineage', () => {
     expect(await refusal(`insert into daily_adherence (member_id, protocol_id, item_name, log_date)
                           values ('${MEMBER_A}','${PROTO_A}','L-glutamine',current_date);`))
       .toMatch(/unique|duplicate/i)
+  })
+})
+
+// ─── 0081: the lifecycle of a signed Protocol ────────────────────────────────
+//
+// These exist because the harness previously stopped at 0080, while Production
+// has run 0081 since 17 December. Nothing above exercises `status`,
+// `assigned_by` or `rootfinder_session_id`, so the suite would have passed
+// identically whether 0081 was applied or not.
+//
+// They also prove 0081 is genuinely live here rather than shadowed: the
+// migration does `create or replace function public.enforce_signed_protocol_
+// immutability()` while the scaffold declares it unqualified. If those two names
+// resolved to different functions the trigger would still run the pre-0081 body,
+// every test below that expects a refusal would succeed instead, and the suite
+// would go red.
+describe('0081 — a signed Protocol is not an application record', () => {
+  const PROTO_SIGNED = '0c000000-0000-0000-0000-00000000000c'
+  const PROTO_DRAFT = '0d000000-0000-0000-0000-00000000000d'
+  const OTHER_PRACTITIONER = 'a9999999-9999-9999-9999-999999999999'
+
+  beforeAll(async () => {
+    await db.exec(`
+      insert into practitioners (id, category) values ('${OTHER_PRACTITIONER}','regulated_clinician');
+      insert into member_protocols (id, member_id, case_id, template_id, name, status) values
+        ('${PROTO_SIGNED}','${MEMBER_A}','${CASE_A}','${TEMPLATE}','Signed plan','active'),
+        ('${PROTO_DRAFT}','${MEMBER_A}','${CASE_A}','${TEMPLATE}','Draft plan','active');
+    `)
+    // Signed by the eligible Lead, which is the ONLY way a signature is created:
+    // 0079 removed 0061's maintenance override outright, and a test above proves
+    // that setting it changes nothing. 0081 returns early while old.signed_at is
+    // null, so it does not interfere with signing.
+    await become(LEAD)
+    await db.exec(
+      `update member_protocols set signed_at = now(), signed_by = '${LEAD}' where id = '${PROTO_SIGNED}';`)
+  })
+
+  describe('the columns 0081 added to the frozen set', () => {
+    it('refuses to reassign a signed Protocol to a different author', async () => {
+      await become(LEAD)
+      const msg = await refusal(
+        `update member_protocols set assigned_by = '${ADMIN}' where id = '${PROTO_SIGNED}';`)
+      expect(msg).toMatch(/signed/i)
+      expect(msg).toMatch(/revision/i)
+    })
+
+    it('refuses to move a signed Protocol to a different rootfinder session', async () => {
+      await become(LEAD)
+      const msg = await refusal(
+        `update member_protocols set rootfinder_session_id = gen_random_uuid() where id = '${PROTO_SIGNED}';`)
+      expect(msg).toMatch(/signed/i)
+    })
+
+    it('still refuses the clinical content it froze before 0081', async () => {
+      await become(LEAD)
+      expect(await refusal(
+        `update member_protocols set notes = 'rewritten' where id = '${PROTO_SIGNED}';`)).toMatch(/signed/i)
+      expect(await refusal(
+        `update member_protocols set signed_by = '${OTHER_PRACTITIONER}' where id = '${PROTO_SIGNED}';`)).toMatch(/signed/i)
+    })
+  })
+
+  describe('who may move a signed Protocol through its lifecycle', () => {
+    it('ALLOWS the active Lead to pause a signed course of care', async () => {
+      await become(LEAD)
+      await db.exec(`update member_protocols set status = 'paused' where id = '${PROTO_SIGNED}';`)
+      const row = await one<{ status: string }>(
+        `select status from member_protocols where id = '${PROTO_SIGNED}';`)
+      expect(row.status).toBe('paused')
+      await db.exec(`update member_protocols set status = 'active' where id = '${PROTO_SIGNED}';`)
+    })
+
+    it('refuses a practitioner on the case who is not its Lead', async () => {
+      await become(STUDENT)
+      const msg = await refusal(
+        `update member_protocols set status = 'archived' where id = '${PROTO_SIGNED}';`)
+      expect(msg).toMatch(/only the active Lead practitioner/i)
+    })
+
+    it('refuses a Lead whose eligibility has lapsed', async () => {
+      await become(LEAD)
+      await db.exec(`set test.eligible = 'false';`)
+      const msg = await refusal(
+        `update member_protocols set status = 'completed' where id = '${PROTO_SIGNED}';`)
+      expect(msg).toMatch(/only the active Lead practitioner/i)
+      await db.exec(`set test.eligible = 'true';`)
+    })
+
+    it('refuses the service role — the archival hole 0081 was written to close', async () => {
+      // This is the defect in 0081's own header: before it, `status` appeared in
+      // no trigger, so a compromised service key could retire a practitioner's
+      // signed care plan and the database would not object.
+      await become(null)
+      const msg = await refusal(
+        `update member_protocols set status = 'archived' where id = '${PROTO_SIGNED}';`)
+      expect(msg).toMatch(/service-role caller may not change the status/i)
+    })
+
+    it('still lets a migration running as the table owner do maintenance', async () => {
+      await become(null)
+      await db.exec(`set test.auth_role = '';`)
+      await db.exec(`update member_protocols set status = 'completed' where id = '${PROTO_SIGNED}';`)
+      const row = await one<{ status: string }>(
+        `select status from member_protocols where id = '${PROTO_SIGNED}';`)
+      expect(row.status).toBe('completed')
+      await db.exec(`update member_protocols set status = 'active' where id = '${PROTO_SIGNED}';`)
+      await db.exec(`set test.auth_role = 'unset';`)
+    })
+  })
+
+  describe('an unsigned draft is not caught by any of this', () => {
+    it('lets the service role move a draft, which is an application record', async () => {
+      await become(null)
+      await db.exec(`update member_protocols set status = 'paused' where id = '${PROTO_DRAFT}';`)
+      expect((await one<{ status: string }>(
+        `select status from member_protocols where id = '${PROTO_DRAFT}';`)).status).toBe('paused')
+    })
+
+    it('lets a draft be renamed and re-noted freely', async () => {
+      await become(LEAD)
+      await db.exec(
+        `update member_protocols set name = 'Renamed draft', notes = 'Still being written.'
+           where id = '${PROTO_DRAFT}';`)
+      expect((await one<{ name: string }>(
+        `select name from member_protocols where id = '${PROTO_DRAFT}';`)).name).toBe('Renamed draft')
+    })
   })
 })

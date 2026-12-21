@@ -66,6 +66,11 @@ create table member_protocols (
   started_at date not null default current_date,
   ends_at date,
   assigned_by uuid references profiles(id),
+  -- Live column, nullable uuid, sitting exactly here. 0081 freezes it on a
+  -- signed row as a reassignment vector, and plpgsql resolves new.<field> at
+  -- execution — so without it every UPDATE under 0081 raises "record new has
+  -- no field". No FK: the guard only compares the value.
+  rootfinder_session_id uuid,
   notes text,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),

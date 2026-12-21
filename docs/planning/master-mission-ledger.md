@@ -3002,3 +3002,93 @@ performed, because it needs a practitioner session on a real case and the four
 applied schema; the builds; and the authority model by inspection. What is not:
 a human driving it. That gap is now the largest single blocker to internal
 proof, and it is a Founder dependency rather than engineering work.
+
+---
+
+## §18 — Operational acceptance: 0081 in the harness, and the activation request
+
+### 18.1 The schema gap the Founder named was real, and it was exactly one migration
+
+The instruction was to verify "against the current applied schema through 0084, not merely
+0079/0080". Checked rather than assumed: a grep for `member_protocols`,
+`protocol_version_items` and `protocol_items` across the four later migrations returns
+**0081 → 5 references, 0082 → 0, 0083 → 0, 0084 → 0**. So "through 0084" meant adding
+precisely one file, and it was the signed-Protocol integrity one.
+
+Applying it needed a correction to the harness first. 0081's guard reads
+`new.rootfinder_session_id`, and the scaffold's `member_protocols` had no such column.
+plpgsql resolves record fields at execution, so every UPDATE would have raised "record new
+has no field" rather than testing anything. The column was taken from the live table
+(`uuid`, nullable, positioned after `assigned_by`) rather than guessed.
+
+### 18.2 The new tests, and proof they are not decorative
+
+Ten tests were added. On their own that proves nothing — so a **control run** was done with
+0081 withheld and everything else unchanged:
+
+| run | result |
+|---|---|
+| 0079 + 0080 only | **5 failed**, 32 passed |
+| 0079 + 0080 + 0081 | **37 passed** |
+
+The suite therefore binds to the migration. This also settles a quieter risk: 0081 does
+`create or replace function public.enforce_signed_protocol_immutability()` while the
+scaffold declares the same function unqualified. Had those resolved to two different
+functions, the trigger would have kept running the pre-0081 body, every refusal test would
+have succeeded instead of raising, and the control run would not have gone red.
+
+Covered now: a signed Protocol cannot be reassigned to another author or another rootfinder
+session; its status moves only for the active, eligible Lead; a non-Lead practitioner on the
+case is refused; a Lead whose eligibility lapsed is refused; **the service role is refused**,
+which is the archival hole 0081 was written to close; and a migration running as table owner
+keeps maintenance. Protocol tests total **111 passed**, up from 89.
+
+### 18.3 One real defect found during acceptance
+
+`/community` carried no `metadata` export, so the tab — and anything reading og/twitter
+metadata from a shared link — fell back to the root layout's bare "Natural Intelligence".
+Every sibling public page has its own. Fixed; the page now titles
+"Community — Natural Intelligence". Corrected under "material defects discovered during
+operational acceptance may be corrected", not as scope expansion.
+
+### 18.4 Two instructions found already satisfied
+
+The **withdrawn public directory** is properly closed: `/directory` and `/directory/<id>`
+both answer **307 → /ni-care**, and the sitemap entry is removed with a comment recording
+why. Withdrawal does not rest on hiding a nav link.
+
+**Public practitioner recruitment** captures basic professional contact only; the detailed
+application remains behind authentication. Probed with three payloads the server must
+reject — all answered with the route's own JSON 400s, and created no record.
+
+### 18.5 The activation request, and what verifying it turned up
+
+Prepared as one consolidated request in `docs/planning/review-index.md` §8. Three findings
+worth recording here.
+
+**There are no genuine clinical records in Production at all.** The single non-test profile
+holds 0 cases, 0 intake sessions, 0 intake answers, 0 lab reports, 0 protocols, and one
+personalisation row carrying **no** clinical note. The one clinical note that exists belongs
+to a *test* profile. The question of whether the testing override could reach genuine
+Founder or family health records has no attack surface: there is nothing to reach. That is
+evidence of absence and it expires the moment the family pilot begins, so it must be
+re-checked before any future activation rather than cited from here.
+
+**The two collection pathways cannot cross.** `may_collect_clinical_data` branches on
+`is_test_data`: the synthetic branch needs the designation **and** the switch; the genuine
+branch needs pilot eligibility **and `not is_test_data`** **and** the genuine switch. A test
+identity can never travel the genuine pathway, and genuine clinical information can never
+use the test override. The 17 December condition is met in the database.
+
+**Shutdown cannot jam.** `set_testing_mode` tests the activation hold only when `p_enabled`
+is true. Turning testing mode **off** is always permitted whatever the hold's state, so
+there is no sequence that leaves the switch stuck on. Lifting the hold, by contrast, is a
+direct SQL write: no server action, RPC or Cockpit control can set `activation_allowed`,
+which the application's own comment states outright.
+
+### 18.6 Still not proved
+
+No authenticated journey has been driven on this commit — member, admin or practitioner.
+The four `ni-test-*` aliases gate all of it. The activation request should be granted
+**together with** the aliases, not before: steps 2–7 would otherwise open the switch for a
+walkthrough that cannot run.
