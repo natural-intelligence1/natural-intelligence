@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
-import { Cormorant_Garamond } from 'next/font/google'
+import { displayFont as cormorant } from '@/app/fonts'
 import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
 import {
   MEMBERSHIP, MEMBERSHIP_HEADLINE, MEMBERSHIP_YEARLY_NOTE, FAMILY_MEMBERSHIP_NOTE,
@@ -49,17 +49,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-  // Exposed as a CSS variable as well as a class, so the client panels and
-  // the SVG visuals reach the SAME loaded face. Without it the diagrams fell
-  // back to Georgia while the page headings used Cormorant, and the two
-  // drifted apart at exactly the sizes where the difference shows.
-  variable: '--ni-display',
-})
 
 const display = cormorant.className
 
@@ -624,16 +613,9 @@ function PricingPreviewBody() {
         <FaqAccordion />
       </div>
 
-      {/* Clinical boundary — canonical three-clause wording */}
-      <div className="py-5 px-4" style={{ background: C.sand, borderTop: `1px solid ${C.border}`, borderBottom: `1px solid ${C.border}` }}>
-        <p className="text-center text-[13px] leading-[1.7] max-w-3xl mx-auto" style={{ color: C.text2 }}>
-          <strong className="font-medium" style={{ color: C.text }}>
-            A qualified human practitioner is always responsible for clinical judgement.
-          </strong>{' '}
-          Natural Intelligence supports care; it does not replace medical care.
-          Technology here organises and assists — it makes no clinical decision.
-        </p>
-      </div>
+      {/* Withdrawn 21 Dec 2026. This preview mirrored the public clinical
+          boundary band that the Founder positioning directive removed. The
+          comment stays so the preview cannot quietly reintroduce the wording. */}
 
       <Closing />
 

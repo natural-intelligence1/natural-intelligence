@@ -1,0 +1,56 @@
+  ▲ Next.js 14.2.29
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+Browserslist: browsers data (caniuse-lite) is 9 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/13) ...
+   Generating static pages (3/13) 
+   Generating static pages (6/13) 
+   Generating static pages (9/13) 
+ ✓ Generating static pages (13/13)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    6.17 kB        93.3 kB
+├ ○ /_not-found                          873 B            88 kB
+├ ○ /auth/signin                         61.5 kB         149 kB
+├ ○ /care/access-revoked                 195 B            96 kB
+├ ƒ /care/agreement                      195 B            96 kB
+├ ○ /care/pending-activation             195 B            96 kB
+├ ○ /care/pending-review                 195 B            96 kB
+├ ○ /care/suspended                      195 B            96 kB
+├ ○ /care/unauthorised                   195 B            96 kB
+├ ƒ /cases                               195 B            96 kB
+├ ƒ /cases/[caseId]                      195 B            96 kB
+├ ƒ /cases/[caseId]/aims                 161 B          87.3 kB
+├ ƒ /cases/[caseId]/evidence             161 B          87.3 kB
+├ ƒ /cases/[caseId]/intake               732 B           145 kB
+├ ƒ /cases/[caseId]/nutrition            161 B          87.3 kB
+├ ƒ /cases/[caseId]/plan                 161 B          87.3 kB
+├ ƒ /cases/[caseId]/progress             161 B          87.3 kB
+├ ƒ /cases/[caseId]/reasoning            195 B            96 kB
+├ ƒ /cases/[caseId]/safety               161 B          87.3 kB
+├ ƒ /cases/[caseId]/synopsis             161 B          87.3 kB
+├ ƒ /cases/[caseId]/team                 161 B          87.3 kB
+├ ƒ /cases/[caseId]/work/[workId]        5.32 kB         101 kB
+└ ƒ /review/cockpit                      172 B           144 kB
++ First Load JS shared by all            87.2 kB
+  ├ chunks/763-0bb821900e82fff7.js       31.6 kB
+  ├ chunks/eb9d3fa7-f19d25549977b5c1.js  53.6 kB
+  └ other shared chunks (total)          1.95 kB
+
+
+ƒ Middleware                             79.1 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

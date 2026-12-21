@@ -83,6 +83,21 @@ export type {
   PersonCaseRole, PersonDetail, CaseSummary, AuditRow, TestCastMember,
 } from './adminCockpit'
 
+// ─── Synthetic case provenance ───────────────────────────────────────────────
+//
+// A test designation records an INTENTION; it is not evidence that a case's
+// contents are fictional. These were written as a deny-list and then left
+// unexported and unimported — dead code, which is worse than no guard because
+// it reads like one. They are exported here and wired into the one call site
+// in apps/admin/app/actions/cockpit.ts. The real control is migration 0085,
+// in the database, where every caller passes; this is the pre-flight that
+// explains the refusal before the round trip.
+export {
+  CASES_DENIED_TO_THE_TEST_CAST, DENIED_CASE_REFUSAL, mayReceiveTestCast,
+  SYNTHETIC_CLIENT, SYNTHETIC_LEAD, SYNTHETIC_CASE_PICTURE,
+  SYNTHETIC_CASE_PROVENANCE,
+} from './syntheticCase'
+
 // ─── Consultation Cockpit domain modules ─────────────────────────────────────
 //
 // Brought across from ux/calm-client-and-cockpit for Sprint 1. These are the

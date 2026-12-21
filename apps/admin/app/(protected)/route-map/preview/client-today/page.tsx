@@ -125,9 +125,7 @@ export default function ClientTodayPreview() {
         </Card>
 
         <p role="note" className="text-[11.5px] mt-8" style={{ color: C.muted, maxWidth: '68ch' }}>
-          A qualified human practitioner is always responsible for clinical judgement. Natural
-          Intelligence organises and assists; it makes no clinical decision. This is not an
-          emergency service — call 999 or NHS 111 if you need urgent help.
+          This is not an emergency service — call 999 or NHS 111 if you need urgent help.
         </p>
       </Shell>
     </div>

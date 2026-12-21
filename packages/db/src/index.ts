@@ -24,6 +24,11 @@ export {
   getAuditTrail, COCKPIT_AUDIT_ACTIONS, TEST_CAST,
   getCaseTeam, explainAssignmentError,
 } from './cockpit/adminCockpit'
+
+// Synthetic case provenance — see cockpit/syntheticCase.ts and migration 0085.
+export {
+  CASES_DENIED_TO_THE_TEST_CAST, DENIED_CASE_REFUSAL, mayReceiveTestCast,
+} from './cockpit/syntheticCase'
 export type {
   TestingModeState, TestingModeStatus, CockpitRole, TeamSlot,
   EligibilityVerdict, EffectiveVerdict, OverrideScope, AuthorityState,

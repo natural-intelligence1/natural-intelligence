@@ -1,6 +1,16 @@
 import { copy } from '@/lib/copy'
 import { createServerSupabaseClient } from '@natural-intelligence/db'
 import { CommunityFeed } from '@/components/community-feed'
+import type { Metadata } from 'next'
+
+// Every other public page carries its own title. Without this one the tab, and
+// anything that reads og/twitter metadata from a shared link, fell back to the
+// root layout's bare "Natural Intelligence".
+export const metadata: Metadata = {
+  title: 'Community',
+  description:
+    'Conversations, questions and shared experience from the Natural Intelligence community.',
+}
 
 export default async function CommunityPage() {
   const supabase = createServerSupabaseClient()

@@ -18,7 +18,7 @@ import { revalidatePath } from 'next/cache'
 import {
   createServerSupabaseClient, createAdminClient,
   getTestingMode, authorityActionsBlocked, explainAssignmentError,
-  TEST_CAST,
+  TEST_CAST, mayReceiveTestCast, DENIED_CASE_REFUSAL,
 } from '@natural-intelligence/db'
 import { isDevOnlyEnvironment } from '@natural-intelligence/db/environment'
 import { castAliasesConfirmed } from '@/lib/runtimeEnv'
@@ -47,6 +47,12 @@ function explainSwitchRefusal(code: string): string {
     case 'case_not_designated_test':
       return 'Refused: that case is not designated test data. A cast is never loaded onto '
         + 'a live case.'
+    case 'case_not_positively_identified_synthetic':
+      return 'Refused: that case is designated for testing, but nobody has declared that '
+        + 'its contents are fictional — and a designation is not that declaration. '
+        + 'Register the case as synthetic first. Cases created before 21 December 2026 '
+        + 'can never be registered, because a claim about data that already exists '
+        + 'cannot be verified after the fact.'
     default:
       return `Refused: ${code}`
   }
@@ -347,6 +353,15 @@ export async function loadTestCast(): Promise<ActionResult> {
   const caseId = await soleTestCaseId(service)
   if (!caseId) {
     return { ok: false, message: 'No designated test case exists to load a cast onto.' }
+  }
+
+  // PRE-FLIGHT, NOT THE CONTROL. Migration 0085 is the control: load_test_cast
+  // refuses any case not positively identified as synthetic, and that refusal
+  // binds every caller including a direct RPC. This check reaches the same
+  // answer sooner — before four auth accounts are created for a cast that would
+  // then be refused — and names the reason in words an administrator can act on.
+  if (!mayReceiveTestCast(caseId)) {
+    return { ok: false, refused: true, message: DENIED_CASE_REFUSAL }
   }
 
   const members: {

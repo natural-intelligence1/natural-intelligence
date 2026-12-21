@@ -1,13 +1,6 @@
 import type { Metadata } from 'next'
-import { DM_Sans } from 'next/font/google'
+import { dmSans } from './fonts'
 import './globals.css'
-
-const dmSans = DM_Sans({
-  subsets:  ['latin'],
-  variable: '--font-dm-sans',
-  weight:   ['300', '400', '500', '600'],
-  display:  'swap',
-})
 
 export const metadata: Metadata = {
   title: 'Natural Intelligence — Admin',

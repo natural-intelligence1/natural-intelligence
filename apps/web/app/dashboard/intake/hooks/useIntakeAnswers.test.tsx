@@ -7,20 +7,26 @@
  * All Supabase calls are mocked; no network traffic.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useIntakeAnswers } from './useIntakeAnswers'
 import type { FormState } from '../types'
 
-// ─── Mock @natural-intelligence/db ────────────────────────────────────────────
+// ─── Mock @natural-intelligence/db/intake ────────────────────────────────────
+//
+// The SUBPATH, not the root package. The hook imports from
+// '@natural-intelligence/db/intake' and vi.mock keys on the exact specifier, so
+// mocking the root left the real getOrCreateIntakeSession running against a stub
+// client: sessionId never arrived and six of these tests failed. They failed
+// unseen for as long as the file sat outside the vitest include globs.
 
-vi.mock('@natural-intelligence/db', () => ({
+vi.mock('@natural-intelligence/db/intake', () => ({
   saveIntakeAnswer:         vi.fn().mockResolvedValue({}),
   getOrCreateIntakeSession: vi.fn().mockResolvedValue({ id: 'session-uuid-1' }),
   sectionNumberFromId:      (s: string) => parseInt(s, 10),
 }))
 
-import { saveIntakeAnswer, getOrCreateIntakeSession } from '@natural-intelligence/db'
+import { saveIntakeAnswer, getOrCreateIntakeSession } from '@natural-intelligence/db/intake'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -82,6 +88,11 @@ const INITIAL_FORM: FormState = {
 describe('useIntakeAnswers', () => {
 
   beforeEach(() => vi.clearAllMocks())
+
+  // A test that installs fake timers and then fails never reaches its own
+  // useRealTimers(), so the fakes leak into every test after it. Undo them here
+  // instead, where a failure cannot skip the cleanup.
+  afterEach(() => vi.useRealTimers())
 
   it('setAnswer updates form state synchronously', async () => {
     const supabase = makeSupabaseMock()
@@ -175,7 +186,6 @@ describe('useIntakeAnswers', () => {
   })
 
   it('saveStatus transitions to saving after 800 ms debounce when save is pending', async () => {
-    vi.useFakeTimers()
     // Save never resolves within the timer window
     vi.mocked(saveIntakeAnswer).mockImplementation(
       () => new Promise(resolve => setTimeout(resolve, 5000))
@@ -185,7 +195,13 @@ describe('useIntakeAnswers', () => {
       useIntakeAnswers({ supabase, memberId: 'member-1', initialForm: INITIAL_FORM }),
     )
 
+    // Session bootstrap is awaited on REAL timers. waitFor polls on a timer of
+    // its own, so installing fakes before this line deadlocks it until the test
+    // times out — and the timeout skips the useRealTimers() below, leaving fakes
+    // installed for every test that follows. One mis-ordered line failed three.
     await waitFor(() => expect(result.current.sessionId).toBeTruthy())
+
+    vi.useFakeTimers()
     act(() => { result.current.setAnswer('arrival_emotion', 'hopeful', 0) })
 
     // Before debounce fires — still idle

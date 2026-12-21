@@ -347,6 +347,20 @@ export default function ApplyPage() {
             </Link>
           </div>
         </div>
+
+        {/* The lighter public route. W4 built a recruitment capture that takes
+            basic professional contact only, but the navigation points here, so
+            anyone not ready to open an account met a wall instead of it. */}
+        <div className="mt-6 rounded-xl border border-border-default bg-surface-raised p-8 text-left">
+          <h2 className="text-lg font-semibold text-text-primary">{c.lighterHeading}</h2>
+          <p className="mt-2 text-text-secondary leading-relaxed">{c.lighterBody}</p>
+          <Link
+            href="/membership/interest?purpose=practitioner_recruitment"
+            className="mt-5 inline-flex rounded-lg border border-border-strong px-5 py-3 text-sm font-semibold text-text-primary transition-colors hover:bg-surface-muted"
+          >
+            {c.lighterCta}
+          </Link>
+        </div>
       </div>
     )
   }

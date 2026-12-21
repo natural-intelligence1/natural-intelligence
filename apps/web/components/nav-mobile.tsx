@@ -13,8 +13,9 @@ interface NavMobileProps {
 export function NavMobile({ isLoggedIn }: NavMobileProps) {
   const [open, setOpen] = useState(false)
 
+  // lg, not md — it has to appear wherever the desktop nav hides.
   return (
-    <div className="md:hidden">
+    <div className="lg:hidden">
       <button
         onClick={() => setOpen(!open)}
         aria-label={open ? copy.nav.close : copy.nav.menu}
@@ -43,14 +44,20 @@ export function NavMobile({ isLoggedIn }: NavMobileProps) {
             />
           </div>
           <nav className="flex flex-col px-4 py-2 gap-1">
-            <Link href="/directory" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
-              {copy.nav.directory}
+            <Link href="/ni-care" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
+              {copy.nav.niCare}
+            </Link>
+            <Link href="/membership" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
+              {copy.nav.membership}
             </Link>
             <Link href="/workshops" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.workshops}
             </Link>
             <Link href="/resources" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.resources}
+            </Link>
+            <Link href="/impact" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
+              {copy.nav.impact}
             </Link>
             <Link href="/about" onClick={() => setOpen(false)} className="px-3 py-2.5 rounded-lg text-sm font-medium text-text-primary hover:bg-surface-muted transition-colors">
               {copy.nav.about}

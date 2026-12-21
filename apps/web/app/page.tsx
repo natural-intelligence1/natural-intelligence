@@ -174,20 +174,21 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── CLINICAL BOUNDARY — canonical three-clause wording (V2) ─────────── */}
-      <div className="border-t border-b border-border-default bg-surface-sunken py-5">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-center text-[13.5px] leading-[1.7] text-text-secondary">
-            <strong className="font-medium text-text-primary">A qualified human practitioner is always responsible for clinical judgement.</strong>{' '}
-            Natural Intelligence supports care; it does not replace medical care.
-            Technology here organises and assists — it makes no clinical decision.
-          </p>
-        </div>
-      </div>
+      {/* ── WITHDRAWN 21 Dec 2026 (Founder positioning directive) ─────────────
+          A full-width band sat here carrying the three-clause technology
+          disclaimer. It is withdrawn, and deliberately NOT replaced by another
+          wording of the same thing: NI is a coordinated multidisciplinary
+          health organisation, not software apologising for itself. The
+          necessary disclosures live where they belong — the Terms, the Privacy
+          Notice, the informed-consent step taken before any health data is
+          processed, and the practitioner agreements. Emergency signposting is
+          untouched and still appears on /about and /ni-care.
+          lib/withdrawnCopy.ts holds the withdrawn phrases; a test fails if any
+          of them comes back. */}
 
       {/* ── LIVING GALAXY — interconnected health, before we explain the offer ──
           Placement rule: immediately after the sections that establish the NI
-          proposition (hero + clinical boundary) and before THREE PILLARS, whose
+          proposition (the hero) and before THREE PILLARS, whose
           eyebrow is literally "What we offer" — i.e. before anything that
           explains or sells care, products, membership or pricing.
 
@@ -488,9 +489,9 @@ export default async function HomePage() {
             </h2>
 
             <p className="text-sm text-text-secondary max-w-md mx-auto mb-8 leading-relaxed">
-              Natural Intelligence is being built gradually, with a small base of qualified
-              practitioners. Human practitioners remain responsible for clinical decisions —
-              we simply help you find the right people and prepare well.
+              Natural Intelligence is growing deliberately, around a selected base of
+              qualified practitioners across complementary disciplines — so the care we
+              coordinate stays personal, continuous and genuinely joined up.
             </p>
 
             <div className="flex flex-wrap justify-center gap-3">

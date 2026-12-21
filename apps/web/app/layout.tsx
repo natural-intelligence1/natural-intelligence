@@ -1,35 +1,14 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
-import { DM_Sans, Cormorant_Garamond, JetBrains_Mono } from 'next/font/google'
+import { dmSans, cormorantGaramond, jetbrainsMono } from './fonts'
 import './globals.css'
 import { copy } from '@/lib/copy'
-
-const dmSans = DM_Sans({
-  subsets:  ['latin'],
-  variable: '--font-dm-sans',
-  weight:   ['300', '400', '500', '600'],
-  display:  'swap',
-})
-
-const cormorantGaramond = Cormorant_Garamond({
-  subsets:  ['latin'],
-  variable: '--font-display',
-  weight:   ['300', '400', '500', '600'],
-  style:    ['normal', 'italic'],
-  display:  'swap',
-})
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets:  ['latin'],
-  variable: '--font-mono',
-  weight:   ['400', '500'],
-  display:  'swap',
-})
 import { createServerSupabaseClient } from '@natural-intelligence/db'
 import { NavMobile } from '@/components/nav-mobile'
 import { LogoutButton } from '@/components/logout-button'
 import { CookieBanner } from '@/components/cookie-banner'
+import { statutoryDisclosure } from '@/lib/companyDetails'
 
 export const metadata: Metadata = {
   title: {
@@ -74,12 +53,24 @@ export const metadata: Metadata = {
   },
 }
 
+// The approved handover nav is: NI Care · Membership · Workshops · NI Knowledge
+// · Our impact — and it carries NO Directory, which matches the Founder's
+// withdrawal of public directory discovery. It is not adopted wholesale yet
+// because NI Care and Our impact do not exist, and the brief requires every
+// navigation link to reach a valid destination. Membership joins now; the rest
+// follow their pages, and Directory leaves with them.
 const navLinks = [
-  { label: copy.nav.directory, href: '/directory' },
-  { label: copy.nav.workshops, href: '/workshops' },
-  { label: copy.nav.resources, href: '/resources' },
-  { label: copy.nav.about,     href: '/about' },
-  { label: copy.nav.apply,     href: '/apply' },
+  { label: copy.nav.niCare,     href: '/ni-care' },
+  { label: copy.nav.membership, href: '/membership' },
+  { label: copy.nav.workshops,  href: '/workshops' },
+  { label: copy.nav.resources,  href: '/resources' },
+  { label: copy.nav.impact,     href: '/impact' },
+  // The practitioner directory is withdrawn from public discovery. It is gone
+  // from the sitemap and from here, and /directory now redirects — because
+  // hiding a navigation link is not access control, and a link removed while
+  // the page still answers is only tidier, not more private.
+  { label: copy.nav.about,      href: '/about' },
+  { label: copy.nav.apply,      href: '/apply' },
 ]
 
 const footerSections = [
@@ -145,7 +136,9 @@ export default async function RootLayout({
               </Link>
 
               {/* Desktop nav links */}
-              <nav className="hidden md:flex items-center gap-1">
+              {/* lg, not md: at 768px the seven links and two buttons wrapped
+                  onto three lines. The compact nav below covers tablet width. */}
+              <nav className="hidden lg:flex items-center gap-1">
                 {navLinks.map((link) => (
                   <Link
                     key={link.href}
@@ -158,7 +151,7 @@ export default async function RootLayout({
               </nav>
 
               {/* Desktop auth */}
-              <div className="hidden md:flex items-center gap-2">
+              <div className="hidden lg:flex items-center gap-2">
                 {isLoggedIn ? (
                   <>
                     <Link
@@ -242,8 +235,18 @@ export default async function RootLayout({
               <p className="text-xs text-text-muted leading-relaxed max-w-3xl">{copy.brand.safetyNotice}</p>
             </div>
 
+            {/*
+              Statutory disclosure. A limited company must state its registered
+              name, number and registered office where it trades online, and
+              until today this site stated none of them. Verified at the register,
+              not taken from the handover, which carried "[Company no.]" and
+              "[Registered office]" as placeholders. See lib/companyDetails.ts.
+            */}
             <div className="border-t border-border-muted pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <p className="text-xs text-text-muted">{copy.brand.copyright}</p>
+              <div className="space-y-1">
+                <p className="text-xs text-text-muted">{copy.brand.copyright}</p>
+                <p className="text-xs text-text-muted">{statutoryDisclosure()}</p>
+              </div>
               <div className="flex gap-4">
                 <Link href="/legal/terms" className="text-xs text-text-muted hover:text-text-primary transition-colors">
                   {copy.footer.legal.terms}

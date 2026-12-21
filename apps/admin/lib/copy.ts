@@ -14,6 +14,7 @@ export const copy = {
     applications: 'Applications',
     practitioners:'Practitioners',
     support:      'Support requests',
+    enquiries:    'Enquiries',
     workshops:    'Workshops',
     resources:    'Resources',
     members:      'Members',

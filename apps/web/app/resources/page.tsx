@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { copy } from '@/lib/copy'
+import { isPubliclyAttributed } from '@/lib/knowledgeAttribution'
 import { createServerSupabaseClient } from '@natural-intelligence/db'
 import { Pill } from '@natural-intelligence/ui'
 
@@ -36,7 +37,13 @@ export default async function ResourcesPage({ searchParams }: ResourcesPageProps
     query = query.eq('resource_type', searchParams.type)
   }
 
-  const { data: resources } = await query
+  const { data: published } = await query
+
+  // ─── NI Knowledge attribution gate ──────────────────────────────────────────
+  // An NI-authored article or guide is shown only when a named practitioner and
+  // actual body text stand behind it. Six published rows had neither. Display
+  // layer only — no row is touched. See lib/knowledgeAttribution.ts.
+  const resources = (published ?? []).filter(isPubliclyAttributed)
 
   const typeFilters = [
     { value: '', label: copy.resources.filters.all },

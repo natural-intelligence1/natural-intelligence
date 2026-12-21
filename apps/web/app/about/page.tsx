@@ -19,7 +19,6 @@ const whatItIsNot = [
   'An emergency service.',
   'A diagnostic service.',
   'A replacement for a GP, hospital, or medical professional.',
-  'An AI system that makes clinical decisions.',
   'A guarantee of health outcomes.',
 ]
 
@@ -33,8 +32,8 @@ const howItWorks = [
     body: 'Apply to work with a practitioner, or send an enquiry. There is no rush, and you choose what you share.',
   },
   {
-    title: 'Human expertise stays in charge',
-    body: 'A qualified human practitioner remains responsible for clinical judgement. Natural Intelligence supports that relationship — it does not replace it.',
+    title: 'Work with a coordinated team',
+    body: 'Your practitioner draws on the wider Natural Intelligence network when your health needs more than one discipline, so your care stays joined up and your history travels with you.',
   },
 ]
 
