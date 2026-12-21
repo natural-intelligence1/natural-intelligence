@@ -2819,3 +2819,186 @@ unset inside the test runtime, so the 28 suites that gate on
 no production guard; the website branch does.
 
 Testing mode OFF, activation hold closed, both re-read after 0084.
+
+---
+
+## §17 — 0082 applied; the recruitment dead end; Protocol made usable
+
+### 17.1 Migration 0082 — applied, catalogue 83 → 84
+
+Authorised on the corrected text. Pre-flight: the file's blob was identical at
+`126c063`, at HEAD and in the working tree (`f1f5a529ee7b`) — what was tested
+is what was applied. Working tree clean.
+
+Every potentially destructive statement, and what follows it:
+
+| line | statement | immediately followed by |
+|---|---|---|
+| 258 | `drop policy "Members manage own intake"` | four replacement policies |
+| 278 | `drop policy "Members manage own intake answers"` | four replacement policies |
+| 298 | `drop policy "Members manage own intake sessions"` | four replacement policies |
+| 318–319 | `drop policy` ×2 on `lab_reports` | two replacement write policies |
+| 336 | `drop policy` on `storage.objects` | replacement upload policy |
+| 413 | `drop trigger guard_clinical_notes` | recreated three lines later |
+| 454 | `update public.testing_mode` | **inside `set_genuine_collection`'s body**, not a top-level statement — applying the migration changes no switch |
+
+**Records preserved.** Counted before and after; every figure identical:
+`intake_answers` 90, `intake_responses` 4, `intake_sessions` 6, `lab_reports` 1,
+`user_personalisation` 10 (1 with a clinical note), `profiles` 11,
+`consent_records` 27, `case_practitioner_work` 3.
+
+**Switches after.** `testing_mode.enabled` false, `genuine_collection_allowed`
+false (new column, default false), `activation_allowed` false,
+`genuine_pilot_eligible` true for **0** profiles. The switch authorises nobody
+by itself and nobody has been made eligible.
+
+**The three confirmations the Founder asked for**, answered from the diff
+between the original and corrected guard — which touches
+`guard_clinical_notes_column` and nothing else:
+
+- *No service-role bypass introduced.* The `v_actor is null → return new`
+  branch is behaviourally identical to the draft already reviewed; only the
+  expression was lifted into a local. Service-role capability on this column
+  is unchanged from before 0082, when no guard existed at all.
+- *No unauthorised clinical writing.* Exactly one allowance is added: a caller
+  holding `case_practitioner_work` on this client's case — the identical
+  condition `set_clinical_notes_on_sex` already enforces internally. It grants
+  nothing the RPC did not already grant, and still strictly narrows the
+  pre-0082 position in which any member could write their own clinical column
+  unchecked.
+- *No genuine-data collection bypass.* The diff does not touch
+  `may_collect_clinical_data`, the intake tables, `lab_reports`, storage, or
+  either switch. Worth stating plainly: `user_personalisation.clinical_notes_on_sex`
+  sits behind **practitioner case authority**, not behind the collection gate.
+  That boundary is unchanged by 0082 and is deliberate — a practitioner's note
+  on an existing case is not collection from the client.
+
+**Behaviour proved against Production itself**, inside a `DO` block whose
+trailing `RAISE` rolled the whole thing back, so nothing could persist in any
+branch — including the branch where the write is allowed:
+
+```
+treating practitioner : ALLOWED
+client (own column)   : REFUSED: clinical_notes_on_sex may be written only by
+                        a practitioner working on this client's case
+unrelated identity    : REFUSED: (same)
+```
+
+Re-counted afterwards: 10 rows, 1 with notes, **0** rows matching `probe%`.
+
+**A consequence to carry forward.** 0082's own header states it: with both
+activation controls off, no account can have clinical data collected until the
+Founder acts, and that includes the test identities owning the existing
+clinical rows. The intake write path is a browser Supabase client carrying the
+user's session, so it is gated. Reopening the synthetic path is two authorised
+operations and needs no migration.
+
+### 17.2 The public practitioner recruitment journey was a dead end
+
+W4 built the capture the 17 December directive asked for — basic professional
+contact only, `practitioner_recruitment` already a valid purpose with a
+matching CHECK constraint in 0083, the detailed application preserved behind
+authentication. It was never reachable. The navigation's "Apply to join"
+points at `/apply`, and `/apply` offered an anonymous visitor exactly two
+options: create an account, or log in. The lighter route existed and nothing
+led to it.
+
+`/apply` now also offers it. Verified on desktop and mobile; no console errors.
+
+The endpoint was probed with payloads the server must reject, so that
+reachability could be proved without creating a record:
+
+| probe | answer |
+|---|---|
+| missing first name | `400 {"error":"Please tell us your first name"}` |
+| `symptoms` field added | `400 {"error":"Unexpected field: symptoms. This form collects contact details only."}` |
+| no email and no phone | `400 {"error":"Please give us an email address or a phone number so we can reply"}` |
+
+JSON in every case, so the route is reached rather than redirected.
+`interest_registrations` afterwards: 2 rows, **0** created in the last two
+hours, 0 of purpose `practitioner_recruitment`. The two retained test
+enquiries are untouched.
+
+### 17.3 Plan / Protocol — recovered onto the applied schema
+
+The stub said the editor "sits on an unmerged branch alongside migration 0061,
+which is deliberately unapplied". The first half was right. The second half
+described the wrong blocker: `protocol_version_items` is **live**, created by
+applied 0079, with 0080 adding the Lead write authority. The table was never
+waiting on 0061.
+
+Controlled integration, not a merge. Recovered from
+`feat/protocol-adoption-signing`: `versionItems.ts`, `workspace.ts`,
+`index.ts`, three test files and the PGlite scaffold. **Not** recovered:
+`0061_protocol_version_items.sql`. Both freezes verified absent afterwards.
+
+All 17 columns of the frozen 0061 table definition are identical to the live
+table, so the recovered code's schema assumptions hold exactly.
+
+The database suite was re-pointed from the frozen file to the applied pair,
+which required three additions to the harness, each copied from Production
+rather than approximated:
+
+- `practitioner_eligibility(uuid, text)` — the role-aware form 0079/0080 call,
+  over the same `test.eligible` GUC the existing stub uses
+- `is_active_case_lead(uuid)` — copied from the live definition; a looser stub
+  would have passed these tests against authority Production does not grant
+- `auth.role()` — 0079 distinguishes a service-role caller (refused) from a
+  migration running as table owner (permitted maintenance); the harness had no
+  way to express the difference
+
+**89 protocol tests pass**, 12 skipped (live-schema, no credentials). The 27
+database tests now prove the rules against migrations that are actually
+applied.
+
+New: `caseProtocols.ts` — load, draft, add/edit items, sign — plus 12 tests.
+Three things it gets right that are easy to get wrong:
+
+1. `assigned_by` is set on every draft. The practitioner read policy is
+   `assigned_by = auth.uid()`, so a Lead drafting without it could not read
+   their own draft back: the row would exist and be invisible to its author.
+2. Every **write** uses the practitioner's own client, so `is_active_case_lead`
+   actually runs. The admin client is used for exactly one read —
+   `client_cases`, which has no practitioner SELECT policy at all — and only
+   after the gate has authorised. Writing with it would have been easier and
+   would have silently removed the Lead check from every operation.
+3. The signing UPDATE is guarded on `signed_at is null`, so a concurrent
+   signature cannot be overwritten.
+
+The care workspace page and its editor are built on this: draft, add and
+remove items, and sign, with `deriveWorkspace` deciding what may be done and
+the server actions re-checking all of it. `/cases/[caseId]/plan` builds as a
+real 4.09 kB route.
+
+### 17.4 The signed Protocol would not have reached the client
+
+`/dashboard/dailypath/[protocolId]` read items from `protocol_items` filtered
+by `template_id`. That is the **template's** generic content — correct for the
+self-serve programmes a member starts, wrong for a Protocol a practitioner
+drafted and signed on a case. A case Protocol has no `template_id`, so the
+query filtered on null and returned nothing: a signed clinical plan would have
+rendered as an empty programme, with no indication anything was missing.
+
+Three states now, kept apart:
+
+| state | what the client sees |
+|---|---|
+| signed case Protocol | its own version items, via `getSignedProtocolItems`, which asserts usability |
+| unsigned case Protocol | "Your plan is being prepared" — a draft is not the client's plan |
+| self-serve programme | the template items, exactly as before |
+
+### 17.5 Gates
+
+Interim gate on the `/apply` change: **REAL EXIT CODE 0 — VERIFIED, 8 checks**
+(type-check 6/6; web 152 passed/13 files; db 1969/105; galaxy 6/1; three
+builds). Type-checks after the Protocol work: `packages/db` 0, `apps/care` 0,
+`apps/web` 0. `apps/care` production build exit 0.
+
+### 17.6 What is still not proved
+
+No authenticated end-to-end walkthrough of the new Protocol workspace has been
+performed, because it needs a practitioner session on a real case and the four
+`ni-test-*` aliases remain outstanding. What is proved: the rules, against the
+applied schema; the builds; and the authority model by inspection. What is not:
+a human driving it. That gap is now the largest single blocker to internal
+proof, and it is a Founder dependency rather than engineering work.

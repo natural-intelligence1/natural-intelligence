@@ -141,3 +141,74 @@ create trigger trg_forbid_signed_protocol_delete before delete on member_protoco
   for each row execute function forbid_signed_protocol_delete();
 create trigger trg_protocol_signature_authority before insert or update on member_protocols
   for each row execute function enforce_protocol_signature_authority();
+
+-- ─── Added when these tests were re-pointed from frozen 0061 to applied ─────
+-- 0079/0080. Those migrations call the ROLE-AWARE eligibility function from
+-- the eligibility spine, not the one-argument assignment form above, and they
+-- call is_active_case_lead. Both are reproduced here.
+--
+-- practitioner_eligibility keeps the same GUC the existing stub uses, so a
+-- test that sets test.eligible still controls the verdict. is_active_case_lead
+-- is copied from the live definition rather than approximated: it is the
+-- function the RLS policies actually consult, and a looser stub here would
+-- make these tests pass against authority Production does not grant.
+
+create or replace function practitioner_eligibility(
+  p_practitioner_id uuid, p_case_role text)
+returns table (eligible boolean, evaluated_role text, blockers text[])
+language plpgsql stable as $$
+begin
+  return query select
+    coalesce(nullif(current_setting('test.eligible', true), ''), 'true')::boolean,
+    p_case_role,
+    case when coalesce(nullif(current_setting('test.eligible', true), ''), 'true')::boolean
+         then '{}'::text[] else array['test_forced_ineligible'] end;
+end $$;
+
+create or replace function is_active_case_lead(p_case_id uuid)
+returns boolean language plpgsql stable as $$
+declare
+  v_eligible boolean;
+begin
+  if auth.uid() is null or p_case_id is null then
+    return false;
+  end if;
+
+  if not exists (
+    select 1 from case_team_roles
+     where case_id = p_case_id
+       and practitioner_id = auth.uid()
+       and team_role = 'lead'
+       and ended_at is null
+  ) then
+    return false;
+  end if;
+
+  select e.eligible into v_eligible
+    from practitioner_eligibility(auth.uid(), 'lead') e;
+
+  return v_eligible is true;
+end $$;
+
+-- auth.role(), which 0079's signature-authority trigger consults.
+--
+-- 0079 draws a distinction 0061 never had: with auth.uid() null, a caller
+-- claiming 'service_role' is the APPLICATION and is refused, while a caller
+-- with no role claim at all is a migration running as the table owner and is
+-- permitted maintenance. The two must not collapse into one another here, or
+-- these tests would prove the wrong thing.
+--
+-- become(null) is documented at the top of this file as "the service-role /
+-- no-JWT case", so that is what an empty uid means by default. A test wanting
+-- the owner path sets test.auth_role to the empty string explicitly.
+create or replace function auth.role() returns text language plpgsql stable as $$
+declare
+  v_explicit text := nullif(current_setting('test.auth_role', true), 'unset');
+begin
+  if v_explicit is not null then return nullif(v_explicit, ''); end if;
+  if nullif(current_setting('test.auth_uid', true), '') is null then
+    return 'service_role';
+  end if;
+  return 'authenticated';
+exception when others then return 'service_role';
+end $$;

@@ -23,3 +23,16 @@ export {
 export type {
   WorkspacePhase, WorkspaceView, SignBlockedReason, Viewer, ProvenanceSummary,
 } from './workspace'
+
+// The database side for a practitioner-led case. Separate from versionItems
+// because that module is pure rules plus template seeding, and this one is
+// the part that knows about member_protocols rows on a case.
+export {
+  loadCaseProtocols, draftCaseProtocol, signCaseProtocol,
+  loadPractitionerClasses, toSigningMemberships, selectOpeningVersion,
+  addCaseProtocolItem, updateCaseProtocolItem,
+} from './caseProtocols'
+
+export type {
+  CaseProtocolsView, DraftCaseProtocolInput, SignCaseProtocolInput, TeamRowForSigning,
+} from './caseProtocols'

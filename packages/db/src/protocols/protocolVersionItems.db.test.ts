@@ -23,7 +23,12 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const MIGRATION = join(HERE, '../../../../supabase/migrations/0061_protocol_version_items.sql')
+// 0061 is frozen and absent from the repository. The table it described
+// reached Production by a different route: 0079 creates it and 0080 adds the
+// Lead write authority. Proving these rules against the frozen file would
+// test a schema nobody runs, so the harness applies the APPLIED pair.
+const MIGRATION = join(HERE, '../../../../supabase/migrations/0079_protocol_version_items.sql')
+const LEAD_WRITE = join(HERE, '../../../../supabase/migrations/0080_lead_may_write_the_protocol.sql')
 const SCAFFOLD = join(HERE, '__fixtures__/liveSchemaScaffold.sql')
 
 const MEMBER_A = '11111111-1111-1111-1111-111111111111'
@@ -51,8 +56,12 @@ async function refusal(sql: string): Promise<string> {
 beforeAll(async () => {
   db = new PGlite()
   await db.exec(readFileSync(SCAFFOLD, 'utf8'))
+  // 0079 revokes from anon and public as well as granting to authenticated,
+  // so the harness needs every role the applied migrations name.
   await db.exec('create role authenticated;')
+  await db.exec('create role anon;')
   await db.exec(readFileSync(MIGRATION, 'utf8'))
+  await db.exec(readFileSync(LEAD_WRITE, 'utf8'))
   await db.exec(`
     insert into profiles (id, role) values ('${MEMBER_A}','member'),('${MEMBER_B}','member'),('${ADMIN}','admin');
     insert into practitioners (id, category) values ('${LEAD}','regulated_clinician'),('${STUDENT}','unregistered');

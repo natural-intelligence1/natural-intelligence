@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createServerSupabaseClient, createAdminClient } from '@natural-intelligence/db'
+import { getSignedProtocolItems } from '@natural-intelligence/db/protocols'
 import { ProtocolActions } from './ProtocolActions'
 
 interface PageProps {
@@ -39,7 +40,7 @@ export default async function ProtocolDetailPage({ params }: PageProps) {
   // programme are now distinguishable: one throws, the other is still 404.
   const { data: rawProtocol, error: protocolErr } = await adminClient
     .from('member_protocols')
-    .select('id, name, status, started_at, template_id, protocol_templates(duration_weeks, description, root_cause_key, root_causes(name, colour))')
+    .select('id, name, status, started_at, template_id, case_id, version, signed_at, signed_by, supersedes, protocol_templates(duration_weeks, description, root_cause_key, root_causes(name, colour))')
     .eq('id', params.protocolId)
     .eq('member_id', user.id)
     .maybeSingle()
@@ -56,12 +57,54 @@ export default async function ProtocolDetailPage({ params }: PageProps) {
   const daysDiff   = Math.max(0, Math.floor((now.getTime() - startDate.getTime()) / 86400000))
   const weekNumber = Math.min(Math.floor(daysDiff / 7) + 1, templateMeta?.duration_weeks ?? 99)
 
-  // Fetch all protocol items
-  const { data: protocolItems } = await adminClient
-    .from('protocol_items')
-    .select('id, name, item_type, dose, timing, duration_weeks, notes, sort_order')
-    .eq('template_id', protocol.template_id)
-    .order('sort_order', { ascending: true })
+  // ── Where the items come from ────────────────────────────────────────────
+  //
+  // This page used to read protocol_items by template_id, always. That is the
+  // TEMPLATE's generic content, and it is the right source for the self-serve
+  // programmes a member starts themselves. It is the wrong source for a
+  // Protocol a practitioner drafted and signed on a case: those carry their
+  // content in protocol_version_items, and they have no template_id at all —
+  // so the old query filtered on null, returned nothing, and would have shown
+  // a signed clinical Protocol as an empty programme.
+  //
+  // Three states, kept apart on purpose:
+  //   a signed case Protocol   its own version items, via the guarded reader
+  //   an UNSIGNED case Protocol  not the client's plan yet, and not shown as one
+  //   a self-serve programme   the template items, exactly as before
+  const isCaseProtocol = protocol.case_id !== null && protocol.case_id !== undefined
+  let awaitingSignature = false
+  let supersededByNewer = false
+  let protocolItems: Array<Record<string, unknown>> | null = null
+
+  if (isCaseProtocol) {
+    if (!protocol.signed_at) {
+      awaitingSignature = true
+      protocolItems = []
+    } else {
+      // getSignedProtocolItems refuses a version that a later signed version
+      // has displaced. That is a real state a client can navigate into from
+      // an old link, and it is not a fault — so it is caught and explained
+      // rather than thrown, which would have surfaced as a 500.
+      try {
+        const signed = await getSignedProtocolItems(adminClient, params.protocolId)
+        protocolItems = signed.items.map((i) => ({
+          id: i.id, name: i.name, item_type: i.item_type,
+          dose: i.dose, timing: i.timing, duration_weeks: i.duration_weeks,
+          notes: i.instructions, sort_order: i.display_order,
+        }))
+      } catch {
+        supersededByNewer = true
+        protocolItems = []
+      }
+    }
+  } else {
+    const { data: templateItems } = await adminClient
+      .from('protocol_items')
+      .select('id, name, item_type, dose, timing, duration_weeks, notes, sort_order')
+      .eq('template_id', protocol.template_id)
+      .order('sort_order', { ascending: true })
+    protocolItems = templateItems as Array<Record<string, unknown>> | null
+  }
 
   // Group items by type
   const byType: Record<string, typeof protocolItems> = {}
@@ -159,6 +202,28 @@ export default async function ProtocolDetailPage({ params }: PageProps) {
       {/* Items by type */}
       <section className="mb-6 space-y-4">
         <h2 className="text-xs font-medium text-text-muted uppercase tracking-wider">Protocol items</h2>
+
+        {/* A draft is not the client's plan. Saying so is better than an
+            empty list, which reads as "your practitioner prescribed nothing". */}
+        {awaitingSignature && (
+          <div className="rounded-lg border border-border-default bg-surface-raised p-5">
+            <p className="text-sm font-medium text-text-primary">Your plan is being prepared</p>
+            <p className="text-sm text-text-secondary leading-relaxed mt-2">
+              Your practitioner is still working on this Protocol. It will appear
+              here once they have reviewed and signed it.
+            </p>
+          </div>
+        )}
+
+        {supersededByNewer && (
+          <div className="rounded-lg border border-border-default bg-surface-raised p-5">
+            <p className="text-sm font-medium text-text-primary">This version has been replaced</p>
+            <p className="text-sm text-text-secondary leading-relaxed mt-2">
+              Your practitioner has signed a newer version of this Protocol.
+              Open the current one from your dashboard.
+            </p>
+          </div>
+        )}
         {typeOrder.map((type) => {
           const typeItems = byType[type]
           if (!typeItems || typeItems.length === 0) return null
