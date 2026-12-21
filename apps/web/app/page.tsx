@@ -96,7 +96,7 @@ export default async function HomePage() {
     {
       icon: <IconIntelligence />,
       title: 'Thoughtful preparation',
-      body: 'Reading and reflection to help you prepare well for working with a practitioner — being developed carefully, with human expertise at the centre.',
+      body: 'Reading and reflection to help you prepare well for working with a practitioner — written and reviewed by qualified practitioners.',
       badge: 'Being built carefully',
     },
   ]
@@ -144,9 +144,10 @@ export default async function HomePage() {
 
           {/* Subheadline — V2 wording: claims only what is open */}
           <p className="text-base md:text-[16.5px] font-light text-text-secondary leading-[1.75] mb-9 max-w-xl [text-wrap:pretty]">
-            A careful, human-led home for natural health. We are building it
-            gradually — starting with The Library and community workshops, while
-            practitioners are onboarded and reviewed.
+            A careful home for natural health, built around qualified practitioners
+            across complementary disciplines. We are building it gradually — starting
+            with The Library and community workshops, while practitioners are
+            onboarded and reviewed.
           </p>
 
           {/* CTAs — full-round per V2; only currently-possible actions */}

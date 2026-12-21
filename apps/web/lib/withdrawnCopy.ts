@@ -52,6 +52,8 @@ export const WITHDRAWN_PUBLIC_COPY: readonly string[] = [
   'human practitioners remain responsible for clinical decisions',
   'clinical decisions remain with qualified human practitioners',
   'people, not algorithms',
+  'human-led',
+  'human expertise at the centre',
 
   // AI-as-the-product marketing, withdrawn from public promotional content.
   'an ai system that makes clinical decisions',
