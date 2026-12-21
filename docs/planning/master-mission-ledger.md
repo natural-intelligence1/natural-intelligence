@@ -3306,3 +3306,171 @@ all six return 200 today.
 12 MB archive there is unrelated bank statements); jurisdiction wording, service address and
 SIC codes; ICO registration status.
 
+
+---
+
+## 20 — 21 December: 0085 applied, the residual access closed, the band withdrawn, the release narrowed
+
+### 20.1 Migration 0085 — applied and verified against Production
+
+Catalogue **84 → 85**, name `synthetic_provenance_must_be_declared`.
+
+Fidelity was fixed BEFORE applying, not asserted after. The normalised md5 of each
+function body in the tested file was computed locally, then compared with the applied
+`pg_proc.prosrc`:
+
+| function | expected md5 / length | applied md5 / length | match |
+|---|---|---|---|
+| `load_test_cast` | `0bb7f190857267d718cf726812d216bc` / 2810 | `0bb7f190857267d718cf726812d216bc` / 2810 | yes |
+| `register_synthetic_case` | `12fc2756dd41b4efae5a382b5da374c5` / 498 | `12fc2756dd41b4efae5a382b5da374c5` / 498 | yes |
+| `guard_synthetic_case_register` | `3f0f89a8536e7468efd301ec8cc89c6b` / 1193 | `3f0f89a8536e7468efd301ec8cc89c6b` / 1193 | yes |
+
+All three `prosecdef = true`. Record preservation: cases 3, intake_answers 90, profiles 11,
+case_practitioner_work 3, audit_logs 5 — every count identical before and after. Switches
+unchanged: testing mode false, genuine collection false, activation hold closed.
+
+Destructive-statement audit before applying: exactly two `drop ... if exists` (the new
+table's policy and its trigger), both immediately recreated. No top-level DML — every
+`insert`/`update` in the file is indented inside a function body, confirmed by a grep
+anchored at column 0.
+
+### 20.2 The behavioural controls, run against Production inside rolled-back transactions
+
+First probe (switch closed, as Production stands):
+
+| probe | result |
+|---|---|
+| direct `update testing_mode set enabled = true` | **refused** by 0075's attribution trigger: "a change must name the admin making it (changed_by)" |
+| N1–N3 `load_test_cast` on all three historical cases | `testing_mode_off` — the outer gate fires first |
+| N4 `register_synthetic_case` on the November case, via RPC | **refused**: "case predates the synthetic provenance control" |
+| N5 direct privileged `INSERT` with an admin `auth.uid()` | **refused**, same reason — the floor binds a caller that bypasses the RPC entirely |
+| N6 direct `INSERT` with no `auth.uid()` (service_role) | **refused**: "no authenticated actor" |
+
+N1–N3 did not reach the new check, so a second probe satisfied the attribution rule and
+opened the switch inside the rolled-back transaction:
+
+| probe | result |
+|---|---|
+| N1 November real-person case, switch **open** | `case_not_positively_identified_synthetic` |
+| P1 fresh post-floor case, before registration | `case_not_positively_identified_synthetic` |
+| P2 register that fresh case | accepted |
+| P3 same case after registration | refusal `NULL` — proceeds |
+
+So the check refuses everything unregistered, accepts only what is declared, and only a
+post-floor case can be declared. Both probes rolled back: verified afterwards at 3 cases,
+register 0 rows, audit 5 rows, team roles 0, care links 0, all switches false.
+
+Permissions on `synthetic_case_register`: `anon` holds **nothing** (no grant row at all),
+`authenticated` and `service_role` hold `SELECT` only. No direct write path exists for
+anyone; the only way a row enters is `register_synthetic_case()`, which still passes the
+trigger.
+
+### 20.3 The residual assignment on case `10d4456a` — terminated, not deleted
+
+The row was `bbbbbbbb-0000-4000-8000-000000000002`: a hand-seeded fixture id, practitioner
+`5bb04a65` ("Marcus Obi", `is_test_data = true`), `case_review`, assigned 2026-05-11 by
+`01048cd3`, never started, no notes, no output event in seven months. That is an
+unnecessary test assignment on the evidence available.
+
+**The established completion mechanism could not be used, and should not have been.**
+`complete_practitioner_work(p_work_id, p_decision, p_notes, p_recommendation)` requires
+`practitioner_id = auth.uid()` — only the practitioner may call it — and its sole decisions
+are `approved`, `needs_revision` and `escalated`, each of which asserts a clinical decision
+was made and writes a `case_events` row of type `practitioner_decision` carrying the
+practitioner's display name. Using it would have impersonated the practitioner and
+fabricated professional evidence; `escalated` would additionally have set
+`escalation_required = true` on the case.
+
+`'cancelled'` is, however, in the table's own status check constraint — cancellation is part
+of the established lifecycle, it simply has no RPC. The row was set to
+`status = 'cancelled', cancelled_at = now()`. Every historical field stands: practitioner,
+work type, `assigned_at`, `assigned_by`, `assignment_source`, and `notes` still NULL.
+
+Verified after: work rows total **3** (nothing deleted), rows granting trace read **0**,
+reasoning traces **8** and entries **147** unchanged, and the two `practitioner_decision`
+events are both from May (14th and 18th) — this action fabricated none.
+
+An audit row was written with `actor_id` deliberately **NULL** and `actor_role`
+`service_role`: no human performed this, so crediting one would be false attribution. The
+metadata names the directive, the reason, the access removed, and records
+`clinical_content_changed: false`, `rows_deleted: 0`. Audit rows 5 → 6.
+
+**Disclosure assessment: no evidence of unauthorised disclosure identified, subject to the
+coverage of the available evidence.** That coverage is: zero `test_cast` audit events
+all-time; `case_team_roles` and `client_practitioner_links` both empty all-time including
+ended rows; no reasoning trace on the November real-person case; and the only live read path
+now closed. It does not extend to any access that left no record.
+
+### 20.4 The public positioning amendment
+
+Nine replacements, each asserted to have applied:
+
+| file | change |
+|---|---|
+| `apps/web/app/page.tsx` | the full-width clinical boundary band **removed**; the stale placement comment that referenced it corrected; the "Built carefully" paragraph rewritten from "we simply help you find the right people" to coordinated multidisciplinary care |
+| `apps/web/app/about/page.tsx` | `'An AI system that makes clinical decisions.'` removed from `whatItIsNot`, the four material scope statements kept; step 3 rewritten from "Human expertise stays in charge" to "Work with a coordinated team" |
+| `apps/web/app/ni-care/page.tsx` | "Human-led — People, not algorithms, make every decision" rewritten to "Qualified practitioners", about continuity rather than about software |
+| `apps/web/lib/copy.ts` | `brand.trustNote` clause about clinical decisions replaced with the client's right to change their mind; the privacy promise kept |
+| the two admin route-map previews | the mirrored band removed; on client-today, only the 999 / NHS 111 signposting kept |
+
+**Preserved deliberately, and now asserted present by test:** `brand.safetyNotice`
+(999 / NHS 111), `'An emergency service.'` and the "In an emergency" block on /about, and
+on /ni-care both the emergency signposting and "not a substitute for medical diagnosis,
+treatment or emergency services". Untouched entirely: the practitioner agreement's clinical
+responsibility clause, the `ai_assisted_processing` consent text (that wording IS the lawful
+basis and must stay verbatim), and every legal page.
+
+**Non-reintroduction is enforced, not requested.** `apps/web/lib/withdrawnCopy.ts` holds the
+withdrawn phrases and the preserved disclosures; `withdrawnCopy.test.ts` reads the actual
+public pages — excluding `app/dashboard`, `app/auth` and `app/api` — and fails if a
+withdrawn phrase returns or a preserved one disappears. It also pins the scan to a non-empty
+file set, because a deny-list over zero files passes vacuously.
+
+**Negative control run, because a guard that passes on a clean tree proves nothing.** The
+three-clause wording was reintroduced into `about/page.tsx`; the suite exited **1** with two
+failures naming the file. Restored, it exits **0** with 24 passing.
+
+### 20.5 The narrow release — and a base error caught before it shipped
+
+`release/website-a-narrow` = **94 files** vs canonical main.
+
+**The first attempt was built on the wrong base.** Local `main` (`24bf1cc`) is *ahead 1,
+behind 1* of `origin/main` (`da3e616`): it carries an unpushed docs commit and is missing
+the live support-form hotfix. Branching from it would have silently reverted that hotfix —
+exactly the failure named in the directive. Rebuilt on `origin/main`; `da3e616` is now an
+ancestor and all four of its files are byte-identical to live (`middleware.ts` changes only
+to add the new public routes on top).
+
+**Left behind:** `apps/care` is byte-identical to canonical main. The unfinished
+practitioner plan workspace — `PlanWorkspace.tsx`, its server actions, the care font
+plumbing — does not ship. Nothing outside `apps/care` references them and main's own
+`plan/page.tsx` does not import them.
+
+**Dormant clinical code that cannot be separated, and why:** `apps/web` imports
+`getSignedProtocolItems` from `@natural-intelligence/db/protocols` at
+`app/dashboard/dailypath/[protocolId]/page.tsx`, so the protocols library travels with any
+web release. Dormancy, measured in Production on 21 December:
+
+| surface | rows |
+|---|---|
+| `client_practitioner_links` (all time, incl. ended) | 0 |
+| `case_team_roles` (all time, incl. ended) | 0 |
+| `member_protocols` | 0 |
+| `protocol_version_items` | 0 |
+| `practitioner_review_packs` | 0 |
+| `synthetic_case_register` | 0 |
+| `case_practitioner_work` granting trace read | 0 |
+| testing mode / genuine collection / activation hold | false / false / closed |
+
+Plus `loadTestCast()` refuses outright in Production via `isDevOnlyEnvironment()`, and 0085
+refuses any case not positively identified as synthetic — with no case registrable, since
+all three predate the floor.
+
+`apps/admin` ships because the directive requires the website and its enquiries
+functionality to go together: `/enquiries` and `apps/web/app/api/interest/route.ts` are both
+absent from main, so shipping one without the other would collect registrations nobody
+could read.
+
+Migration files 0081–0085 reconcile as **files only**. All five are applied (catalogue 85);
+there is no migration runner anywhere in the deploy pipeline, so merging them executes
+nothing.
