@@ -3474,3 +3474,73 @@ could read.
 Migration files 0081–0085 reconcile as **files only**. All five are applied (catalogue 85);
 there is no migration runner anywhere in the deploy pipeline, so merging them executes
 nothing.
+
+---
+
+## 21 — 22 December: the public directory promise withdrawn, Release A frozen
+
+Founder correction: *"remove the public practitioner directory card and all remaining
+references promising a future public directory. NI's practitioner network is now a private
+operational resource serving NI Care. Preserve the discreet practitioner recruitment route.
+Do not delete the underlying directory architecture."*
+
+### 21.1 Architecture retained, promise withdrawn
+
+Nothing was deleted. `/directory` and `/directory/[id]` still exist, as do
+`components/directory-search.tsx`, `lib/completeness.ts` and the directory taxonomies. Both
+routes already 307 to `/ni-care` via `next.config.js` — temporary, not permanent, because
+the redirect comment records that selective publication after verification remains open.
+The page component is therefore unreachable; its copy was corrected anyway so the strings
+say what is true if they are ever served again.
+
+### 21.2 What changed — 24 replacements, each asserted to have applied
+
+| surface | change |
+|---|---|
+| homepage | the "A practitioner directory / Directory coming soon" pillar card **removed**, with its icon; "Three pillars designed to work together" no longer counts a card that is gone; grid `md:grid-cols-3` → `md:grid-cols-2` so two cards do not leave a hole |
+| homepage, how it works | member step 03 drops "The directory follows once practitioner profiles are complete"; practitioner step 02 becomes "join the Natural Intelligence network and are invited onto NI Care cases" — recruitment kept, listing promise gone |
+| /about | the primary CTA pointed at the withdrawn `/directory`; it is now "Explore NI Care" → `/ni-care` |
+| footer | the Directory link removed. Its siblings are read positionally (`links[0..3]`), so the copy array and the layout indices were changed together — `[0]`→/workshops, `[1]`→/resources, `[2]`→/community |
+| `lib/copy.ts` | the unused `nav.directory` label removed; `directory.heading`/`subheading`/`comingSoon.body` rewritten to describe a private network; `featuredPractitioners.empty` no longer says the directory "is opening gradually"; hero `ctaPrimary` "Find a practitioner" → "Explore NI Care" |
+| practitioner dashboard | four status strings and three rendered lines rewritten. They told practitioners their profile would be "live in the directory" and that "members can find and view your profile now" — which would never happen. They now describe matching to NI Care cases |
+| `/directory` metadata | no longer describes a directory "coming soon ... before publishing it" |
+
+**Preserved deliberately:** the recruitment route. `/apply` remains in the main navigation
+and carries all three Practitioners footer links (Apply to join, Practitioner standards,
+Trust framework), and `directory.comingSoon.note` still invites applications.
+
+### 21.3 The guard had a flaw, and its own test found it
+
+Adding `'public directory'` to `WITHDRAWN_PUBLIC_COPY` failed on five files — four of which
+were **comments explaining why public directory discovery was withdrawn**. A guard that
+fails on the explanation teaches the next person to delete the explanation. The check now
+strips comments and scans rendered copy only.
+
+The first stripper removed from any `//` not preceded by a colon. The new unit test caught
+it truncating `https://example.test//path` at the second slash — which would equally
+truncate rendered copy containing `//`. Narrowed to **whole-line comments only**: every
+comment this guard needs to skip is a whole-line one, and a trailing `// ...` carrying
+withdrawn wording should still fire.
+
+**Negative control re-run for the new phrases:** inserting "Our public directory opens soon"
+into `lib/copy.ts` fails the suite (exit 1, file named); restored, exit 0, 33 tests pass.
+
+### 21.4 Rendered verification
+
+`/directory` → **307** → `/ni-care`. `/apply` → **200**. On the homepage: no occurrence of
+"Directory" anywhere in the document; footer links are Workshops, The Library, Community,
+About, with no `/directory`; two pillar cards; both how-it-works steps read as rewritten.
+On /about the closing CTAs are "Explore NI Care" → `/ni-care` and "Apply to join" → `/apply`.
+
+### 21.5 NOT changed — flagged for the Founder, not acted on
+
+Two legal pages still describe NI in terms that the withdrawal makes inaccurate:
+
+- `app/legal/terms/page.tsx` — *"Natural Intelligence is an information and directory platform."*
+- `app/legal/privacy/page.tsx` — *"To provide and operate the platform, including health dashboards and practitioner directory."*
+
+Neither promises a *future* public directory, so neither is within the correction as
+written; and standing instructions are not to reopen legal or regulated-service
+architecture. They are a genuine publication check: NI's own Terms should not describe it as
+a directory platform once the directory is withdrawn. **This needs a Founder decision before
+publication, not an engineering edit.**

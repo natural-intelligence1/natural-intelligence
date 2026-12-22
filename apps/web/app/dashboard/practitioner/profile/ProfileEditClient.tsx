@@ -162,7 +162,7 @@ export default function ProfileEditClient({ practitioner }: Props) {
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-text-primary mb-1">Edit your profile</h1>
         <p className="text-sm text-text-secondary">
-          This information appears on your public directory listing.
+          This information is used to match you to NI Care cases. It is not published publicly.
         </p>
       </div>
 
@@ -180,7 +180,7 @@ export default function ProfileEditClient({ practitioner }: Props) {
         </div>
         {pct < 100 && (
           <p className="text-xs text-text-muted mt-2">
-            Fill in all fields below to appear in the directory.
+            Fill in all fields below so you can be matched to NI Care cases.
           </p>
         )}
       </div>

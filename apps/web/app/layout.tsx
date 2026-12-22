@@ -77,10 +77,11 @@ const footerSections = [
   {
     heading: copy.footer.sections.platform.heading,
     links: [
-      { label: copy.footer.sections.platform.links[0], href: '/directory' },
-      { label: copy.footer.sections.platform.links[1], href: '/workshops' },
-      { label: copy.footer.sections.platform.links[2], href: '/resources' },
-      { label: copy.footer.sections.platform.links[3], href: '/community' },
+      // The practitioner network is a private operational resource serving NI
+      // Care. The Directory link is withdrawn from here; indices shift with it.
+      { label: copy.footer.sections.platform.links[0], href: '/workshops' },
+      { label: copy.footer.sections.platform.links[1], href: '/resources' },
+      { label: copy.footer.sections.platform.links[2], href: '/community' },
       { label: copy.nav.about,                          href: '/about' },
     ],
   },

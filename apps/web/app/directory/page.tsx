@@ -5,8 +5,8 @@ import { copy } from '@/lib/copy'
 export const metadata: Metadata = {
   title: 'Practitioner directory',
   description:
-    'Our practitioner directory is coming soon — we are onboarding and verifying ' +
-    'practitioners before publishing it.',
+    'Natural Intelligence works with a verified practitioner network that delivers ' +
+    'NI Care. The network is not published as a public listing.',
   // ─── Website mission W6 ─────────────────────────────────────────────────────
   // Public directory discovery is withdrawn. The URL still resolves so inbound
   // links do not break, but it is not indexed and not in the sitemap.

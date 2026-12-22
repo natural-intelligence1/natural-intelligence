@@ -138,10 +138,10 @@ export default function AboutPage() {
       {/* Closing CTAs */}
       <div className="mt-12 flex flex-wrap justify-center gap-3">
         <Link
-          href="/directory"
+          href="/ni-care"
           className="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-brand-default text-text-inverted text-sm font-medium hover:bg-brand-hover transition-colors"
         >
-          Find a practitioner
+          Explore NI Care
         </Link>
         <Link
           href="/apply"

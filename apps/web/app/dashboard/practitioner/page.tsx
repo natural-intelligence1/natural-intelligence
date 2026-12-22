@@ -98,19 +98,19 @@ export default async function PractitionerDashboardPage() {
                   {isLive ? (
                     <>
                       <p className="text-sm font-medium text-text-primary mb-0.5">
-                        Your profile is live in the directory
+                        Your profile is complete
                       </p>
                       <p className="text-xs text-text-muted">
-                        Members can find and view your profile now.
+                        You can be matched to NI Care cases that fit your expertise.
                       </p>
                     </>
                   ) : (
                     <>
                       <p className="text-sm font-medium text-text-primary mb-0.5">
-                        Your profile is not yet visible in the directory
+                        Your profile is not yet complete
                       </p>
                       <p className="text-xs text-text-muted">
-                        Complete your profile to go live.
+                        Complete it so you can be matched to NI Care cases.
                       </p>
                     </>
                   )}

@@ -55,6 +55,16 @@ export const WITHDRAWN_PUBLIC_COPY: readonly string[] = [
   'human-led',
   'human expertise at the centre',
 
+  // A future PUBLIC practitioner directory, withdrawn 22 December 2026. The
+  // network is a private operational resource serving NI Care. The route
+  // architecture is deliberately retained — only the promise is withdrawn.
+  'public directory',
+  'directory coming soon',
+  'directory is opening',
+  'before publishing the directory',
+  'directory follows once',
+  'find a practitioner',
+
   // AI-as-the-product marketing, withdrawn from public promotional content.
   'an ai system that makes clinical decisions',
   'ai-powered',

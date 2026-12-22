@@ -29,7 +29,6 @@ export const copy = {
   },
 
   nav: {
-    directory:  'Directory',
     membership: 'Membership',
     niCare:     'NI Care',
     impact:     'Our impact',
@@ -50,7 +49,7 @@ export const copy = {
     sections: {
       platform: {
         heading: 'Platform',
-        links: ['Directory', 'Workshops', 'The Library', 'Community'],
+        links: ['Workshops', 'The Library', 'Community'],
       },
       practitioners: {
         heading: 'Practitioners',
@@ -72,7 +71,7 @@ export const copy = {
     hero: {
       headline:    'Intelligent, natural healthcare — for everyone',
       subheadline: 'Connect with vetted naturopathic and functional medicine practitioners. Access workshops, resources, and a trusted community built around whole-person health.',
-      ctaPrimary:   'Find a practitioner',
+      ctaPrimary:   'Explore NI Care',
       ctaSecondary: 'Apply to join',
     },
     pillars: {
@@ -96,7 +95,7 @@ export const copy = {
       heading:  'Featured practitioners',
       subheading: 'Practitioners in the Natural Intelligence network',
       cta:      'View all practitioners',
-      empty:    'Our practitioner directory is opening gradually. New practitioner profiles will appear here as they are approved.',
+      empty:    'Practitioner profiles are not published publicly. The network supports NI Care directly.',
     },
     upcomingWorkshops: {
       heading:      'Upcoming workshops',
@@ -112,14 +111,14 @@ export const copy = {
         steps: [
           { step: '01', title: 'Read The Library', description: 'Open to everyone, no account required. Start with the foundations and work at your own pace.' },
           { step: '02', title: 'Create your account', description: 'Free, in under a minute. No clinical history required, and nothing to upload.' },
-          { step: '03', title: 'Join a workshop', description: 'Register for live sessions as dates are confirmed. The directory follows once practitioner profiles are complete.' },
+          { step: '03', title: 'Join a workshop', description: 'Register for live sessions as dates are confirmed, and read The Library at your own pace.' },
         ],
       },
       practitioners: {
         heading: 'For practitioners',
         steps: [
           { step: '01', title: 'Apply to join', description: 'Submit your credentials, bio, and motivation. Our team reviews every application.' },
-          { step: '02', title: 'Get approved', description: 'Approved practitioners appear in the public directory once their profile is complete.' },
+          { step: '02', title: 'Get approved', description: 'Approved practitioners join the Natural Intelligence network and are invited onto NI Care cases that suit their expertise.' },
           { step: '03', title: 'Grow your practice', description: 'Host workshops, publish resources, and connect with members who need your expertise.' },
         ],
       },
@@ -127,14 +126,17 @@ export const copy = {
   },
 
   directory: {
-    heading:     'Practitioner directory coming soon',
-    subheading:  'We are currently onboarding and verifying practitioners before publishing the directory.',
+    // Retained because the route architecture is retained. Public discovery is
+    // withdrawn: /directory and /directory/* redirect to /ni-care, so these
+    // strings are not served. They say what is true in case they ever are.
+    heading:     'Our practitioner network',
+    subheading:  'Natural Intelligence works with a verified network of practitioners who deliver NI Care. The network is not published as a public listing.',
     comingSoon: {
       heading:      'A network built carefully, not quickly',
       body:
-        'Every practitioner profile will be reviewed before it is published, so what you see here ' +
-        'will be genuine. In the meantime, workshops and public education remain available while ' +
-        'the practitioner network is prepared.',
+        'Every practitioner is verified before they work on an NI case. Workshops and public ' +
+        'education are open to everyone, and NI Care brings the right practitioner to you ' +
+        'rather than asking you to search for one.',
       workshopsCta: 'See workshops',
       libraryCta:   'Browse The Library',
       note:
@@ -485,21 +487,21 @@ export const copy = {
     },
     practitioner: {
       completeProfileCta:    'Complete your profile',
-      completeProfileHint:   'Your profile is visible in the directory once all required fields are filled.',
+      completeProfileHint:   'A complete profile lets us match you to NI Care cases that fit your expertise.',
       editProfile:           'Edit profile',
       activePct:             (pct: number) => `${pct}% complete`,
-      readyForDirectory:     'Your profile is complete and visible in the directory.',
-      notReadyForDirectory:  'Complete your profile to appear in the directory.',
+      readyForDirectory:     'Your profile is complete. You can be matched to NI Care cases.',
+      notReadyForDirectory:  'Complete your profile so you can be matched to NI Care cases.',
     },
     application: {
       submitted:      'Your application has been submitted.',
       under_review:   'Your application is under review. We will be in touch shortly.',
-      approved:       'Your application has been approved. Complete your profile to appear in the directory.',
+      approved:       'Your application has been approved. Complete your profile so you can be matched to NI Care cases.',
       rejected:       'Unfortunately your application was not successful at this time.',
       viewApplication:'View application status',
     },
     quickLinks: [
-      { label: 'Browse directory',   href: '/directory' },
+      { label: 'Explore NI Care',    href: '/ni-care' },
       { label: 'Find a workshop',    href: '/workshops' },
       { label: 'Submit a request',   href: '/support' },
       { label: 'Browse resources',   href: '/resources' },
@@ -519,7 +521,7 @@ export const copy = {
 
   practitionerProfileEditor: {
     heading:    'Your practitioner profile',
-    subheading: 'This information appears on your public directory listing.',
+    subheading: 'This information is used to match you to NI Care cases. It is not published publicly.',
     sections: {
       identity:      'Practice identity',
       links:         'Online presence',
