@@ -3544,3 +3544,27 @@ written; and standing instructions are not to reopen legal or regulated-service
 architecture. They are a genuine publication check: NI's own Terms should not describe it as
 a directory platform once the directory is withdrawn. **This needs a Founder decision before
 publication, not an engineering edit.**
+
+### 21.6 Three member CTAs the phrase sweep missed
+
+Grepping for withdrawn phrases found nothing further, but resolving **every
+internal link target** in `apps/web` against the routes that exist turned up
+three member-dashboard CTAs still pointing at `/directory`:
+
+| file | label |
+|---|---|
+| `app/dashboard/page.tsx` | "Browse the practitioner directory" |
+| `app/dashboard/rootfinder/[sessionId]/page.tsx` | "Find a practitioner" |
+| `app/dashboard/synopsis/page.tsx` | "Find a practitioner →" |
+
+None was broken — each would have 307'd to `/ni-care`. But each named a
+practitioner directory to a signed-in member and routed them through a
+redirect to reach somewhere else. They now link to `/ni-care` directly.
+
+All **30** internal link targets in `apps/web` resolve to a real page. The only
+remaining `/directory` reference in the codebase is the architecture redirect
+inside the route itself, which the directive requires be kept.
+
+The phrase deny-list does not scan `app/dashboard/**` by design — it guards
+public promotional copy. The link check is what catches this class, and it is
+the reason to run both.
