@@ -128,12 +128,12 @@ export default async function RootFinderResultsPage({ params }: PageProps) {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Link
-              href="/directory"
+              href="/ni-care"
               className="flex items-center gap-2 p-3 rounded-lg border border-border-default hover:bg-surface-muted transition-colors group"
             >
               <span className="text-text-brand text-sm">→</span>
               <span className="text-sm text-text-secondary group-hover:text-text-primary transition-colors">
-                Find a practitioner
+                Work with a practitioner
               </span>
             </Link>
             <Link

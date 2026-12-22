@@ -354,10 +354,10 @@ export default async function SynopsisPage() {
           </form>
         )}
         <Link
-          href="/directory"
+          href="/ni-care"
           className="px-4 py-2.5 rounded-lg bg-brand-default hover:bg-brand-hover text-text-inverted text-sm font-medium transition-colors"
         >
-          Find a practitioner →
+          Explore NI Care →
         </Link>
       </div>
 

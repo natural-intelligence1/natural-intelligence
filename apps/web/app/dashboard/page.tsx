@@ -209,12 +209,12 @@ export default async function DashboardPage() {
               <h2 className="text-base font-semibold text-text-primary mb-4">Getting started</h2>
               <div className="space-y-3">
                 <Link
-                  href="/directory"
+                  href="/ni-care"
                   className="flex items-center gap-3 p-3 rounded-lg border border-border-default hover:bg-surface-muted transition-colors group"
                 >
                   <span className="text-text-brand text-sm">→</span>
                   <span className="text-sm font-medium text-text-primary group-hover:text-text-brand transition-colors">
-                    Browse the practitioner directory
+                    Explore NI Care
                   </span>
                 </Link>
                 <Link
